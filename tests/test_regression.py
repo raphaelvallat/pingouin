@@ -317,10 +317,10 @@ def test_linear_regression():
             df_w_complete2[["X", "M"]], df_w_complete2["Y"], weights=df_w_complete2["W2_nan"]
         ),
     )
-    with pytest.raises(ValueError, match="weights must be of shape n_samples"):
-        linear_regression(
-            df_nan[["X", "M"]], df_nan["Y"], weights=df_w_complete["W2"], remove_na=True
-        )
+    filtered = linear_regression(
+        df_nan[["X", "M"]], df_nan["Y"], weights=df_w_complete["W2"], remove_na=True
+    )
+    assert_frame_equal(filtered, lm_w_na)
 
     with pytest.raises(ValueError):
         linear_regression(df[["X"]], df["Y"], weights=df["W1"], relimp=True)

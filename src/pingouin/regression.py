@@ -47,8 +47,9 @@ def linear_regression(
             are however rarely meaningful.
     weights : array_like
         An optional vector of sample weights to be used in the fitting
-        process, of shape *(n_samples)*. Missing or negative weights are not
-        allowed. If not null, a weighted least squares is calculated.
+        process, of shape *(n_samples)*. With ``remove_na=True``, weights can also
+        correspond to the complete rows of X and y, in order. Rows with missing
+        weights are dropped in that case. Negative weights are invalid.
 
         .. versionadded:: 0.3.5
     coef_only : bool
@@ -509,17 +510,19 @@ def _prepare_Xy(X, y, remove_na=False, weights=None):
         w = np.asarray(weights, dtype=float)
         if w.ndim != 1:
             raise ValueError("weights must be a 1D array.")
-        if w.size != X.shape[0]:
-            raise ValueError("weights must be of shape n_samples.")
 
     # Check for NaN / Inf
     if remove_na:
         valid = ~(np.isnan(X).any(axis=1) | np.isnan(y))
-        if w is not None:
-            valid &= ~np.isnan(w)
+        if w is not None and w.size == y.size:
             w = w[valid]
-        X = X[valid]
-        y = y[valid]
+        X, y = X[valid], y[valid]
+    if w is not None:
+        if w.size != y.size:
+            raise ValueError("weights must be of shape n_samples or match the complete rows.")
+        if remove_na:
+            valid_weights = ~np.isnan(w)
+            X, y, w = X[valid_weights], y[valid_weights], w[valid_weights]
     if not np.isfinite(y).all():
         raise ValueError(
             "Target (y) contains NaN or Inf. Please remove them manually or use remove_na=True."
