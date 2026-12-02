@@ -993,3 +993,17 @@ def test_ancova():
     assert aov_names["Source"].tolist() == ["Q", names["Income"], names["BMI"], "Residual"]
     pd.testing.assert_frame_equal(aov.drop(columns="Source"), aov_names.drop(columns="Source"))
     assert aov_names.bw_ == aov.bw_
+
+
+@pytest.mark.parametrize("shift", [-1, 1])
+@pytest.mark.parametrize("alternative", ["two-sided", "less", "greater"])
+def test_constant_paired_difference_power(shift, alternative):
+    x = np.arange(4)
+    with pytest.warns(RuntimeWarning):
+        result = ttest(x + shift, x, paired=True, alternative=alternative)
+    expected = (
+        alternative == "two-sided"
+        or (alternative == "greater" and shift > 0)
+        or (alternative == "less" and shift < 0)
+    )
+    assert result.loc["T_test", "power"] == float(expected)

@@ -302,6 +302,9 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
         # Paired two-sample: power_ttest expects Cohen's d_z (SD of differences), not d_avg
         if np.array_equal(x, y):
             power = np.nan
+        elif se == 0:
+            # A nonzero constant paired difference has infinite noncentrality in its direction.
+            power = float(alternative == "two-sided" or (alternative == "greater") == (tval > 0))
         else:
             dz = compute_effsize(x, y, paired=True, eftype="cohen_dz")
             power = power_ttest(
