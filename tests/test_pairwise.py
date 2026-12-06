@@ -112,10 +112,10 @@ def test_pairwise_tests_within(df, df_sort):
     assert not pt_np["Parametric"].any()
     np.testing.assert_allclose(pt_np[["mean_A", "mean_B"]], pt[["mean_A", "mean_B"]])
     wide = df.pivot(index="Subject", columns="Time", values="Scores")
-    for _, row in pt_np.iterrows():
-        wx = wilcoxon(wide[row["A"]], wide[row["B"]])
-        assert row["W_val"] == wx.at["Wilcoxon", "W_val"]
-        assert row["p_unc"] == pytest.approx(wx.at["Wilcoxon", "p_val"])
+    for row in pt_np.itertuples():
+        wx = wilcoxon(wide[row.A], wide[row.B])
+        assert row.W_val == wx.at["Wilcoxon", "W_val"]
+        assert row.p_unc == pytest.approx(wx.at["Wilcoxon", "p_val"])
 
     # Same after random ordering of subject (issue 151)
     pt_sort = pairwise_tests(
@@ -541,9 +541,9 @@ def test_pairwise_tests_alternative(df_drug):
             alternative=alternative,
         )
         np.testing.assert_allclose(pt["p_unc"], jasp_pval, atol=0.025)
-        for _, row in pt.iterrows():
-            wx = wilcoxon(wide[row["A"]], wide[row["B"]], alternative=alternative)
-            assert row["p_unc"] == pytest.approx(wx.at["Wilcoxon", "p_val"])
+        for row in pt.itertuples():
+            wx = wilcoxon(wide[row.A], wide[row.B], alternative=alternative)
+            assert row.p_unc == pytest.approx(wx.at["Wilcoxon", "p_val"])
 
     # Compare the RBC value for wilcoxon
     x = df[df["Drug"] == "A"]["Scores"].to_numpy()
