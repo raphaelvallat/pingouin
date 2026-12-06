@@ -1427,13 +1427,16 @@ def vif(data):
     others are assigned a VIF of ``inf``.
 
     Because :math:`R_j^2` is invariant to linear rescaling of the variables,
-    the VIFs do not depend on the units of the data, and no standardization
-    is required.
+    the VIFs do not depend on the units of the data. The least-squares
+    regressions are computed on standardized variables, so that the detection
+    of perfect multicollinearity does not depend on their scale either.
 
     The data are pre-processed in the following order:
 
-    1. Non-numeric columns are removed (DataFrame), or the array is cast to
-       ``float64`` (ndarray).
+    1. Non-numeric columns are removed (DataFrame), with a warning for columns
+       that contain only numbers but have a text, object or categorical dtype.
+       A 2D array is cast to ``float64``, and the masked entries of a masked
+       array are treated as missing values.
     2. Rows containing missing (``NaN``) or infinite values are removed, and a
        warning reports the percentage of rows dropped.
     3. Constant columns (zero variance) trigger a warning and their VIF is
@@ -1485,6 +1488,19 @@ def vif(data):
         output_cols = numeric_data.columns
         X = numeric_data.to_numpy(dtype=np.float64, na_value=np.nan)
 
+        # Every VIF depends on all the predictors, so warn about the ignored columns that contain
+        # only numbers (e.g. a boolean column with missing values, which has dtype object).
+        # Columns of text are ignored silently.
+        candidates = data.select_dtypes(include=["object", "string", "category"])
+        numeric_like = [name for name, col in candidates.items() if _contains_only_numbers(col)]
+        if numeric_like:
+            warnings.warn(
+                f"Columns {numeric_like} contain only numbers but have a non-numeric dtype, "
+                "so they were ignored. Convert them to a numeric dtype to include them.",
+                UserWarning,
+                stacklevel=2,
+            )
+
     elif isinstance(data, np.ndarray):
         # ndarray must be two-dimensional.
         if data.ndim != 2:
@@ -1494,7 +1510,12 @@ def vif(data):
         if data.dtype.kind in "cMm":  # complex, datetime, timedelta
             raise ValueError(f"Input ndarray of dtype {data.dtype} is not supported.")
         try:
-            X = data.astype("float64")
+            # Convert subclasses to a plain ndarray: np.matrix stays 2D after reductions, and the
+            # masked entries of a masked array would otherwise be used as data.
+            if np.ma.isMaskedArray(data):
+                X = np.ma.filled(data.astype(np.float64), np.nan)
+            else:
+                X = np.asarray(data, dtype=np.float64)
         except (ValueError, TypeError) as err:
             raise ValueError(
                 f"Input ndarray of dtype {data.dtype} is not numeric and "
@@ -1510,8 +1531,8 @@ def vif(data):
             f"`data` must be a pandas DataFrame or a numpy ndarray, got {type(data).__name__}."
         )
 
-    # No rows are available for the VIF calculation.
-    if X.size == 0:
+    # No numeric columns are available for the VIF calculation.
+    if X.shape[1] == 0:
         raise ValueError("`data` does not contain any numeric data for VIF calculation.")
 
     # At least two variables are needed to compute a VIF.
@@ -1519,17 +1540,24 @@ def vif(data):
         raise ValueError("`data` must have at least two numeric columns")
 
     # Remove rows with nan/inf values, print warning if any rows were discarded.
+    n_rows = X.shape[0]
     mask_finite = np.isfinite(X).all(axis=1)
     n_removed = np.sum(~mask_finite)
     if n_removed > 0:
-        perc_removed = float(round(100 * n_removed / X.shape[0], 2))
+        X = X[mask_finite]
+    if X.shape[0] < 2:
+        raise ValueError(
+            f"`data` must have at least two rows without missing or infinite values, "
+            f"got {X.shape[0]} of {n_rows}."
+        )
+    if n_removed > 0:
+        perc_removed = float(round(100 * n_removed / n_rows, 2))
         warnings.warn(
             f"{perc_removed}% of rows ({n_removed} of "
-            f"{X.shape[0]}) were removed because of missing and/or infinite values.",
+            f"{n_rows}) were removed because of missing and/or infinite values.",
             UserWarning,
             stacklevel=2,
         )
-        X = X[mask_finite]
 
     # Discard constant-value (zero variance) columns.
     mask_non_constant = np.ptp(X, axis=0) > 0
@@ -1537,29 +1565,34 @@ def vif(data):
         X = X[:, mask_non_constant]
         if X.shape[1] < 2:
             raise ValueError("Fewer than two non-constant variables remain.")
+        constant_cols = np.asarray(output_cols)[~mask_non_constant].tolist()
         warnings.warn(
-            "Columns with zero variance found. VIF cannot be estimated for them and is set to NaN.",
+            f"Columns with zero variance found: {constant_cols}. VIF cannot be estimated for "
+            "them and is set to NaN.",
             UserWarning,
             stacklevel=2,
         )
 
     # VIF are only calculated if there are more observations than variables.
-    if X.shape[0] <= X.shape[1]:
+    n, p = X.shape
+    if n <= p:
         raise ValueError("`data` must have more rows than numeric variables to calculate VIF.")
 
     # Calculate Pearson correlation matrix column-wise.
     corr = np.corrcoef(X, rowvar=False)
 
-    # With full numerical rank (SVD-based tolerance), R is invertible, so
-    # VIF_j = (R^-1)_jj. This needs one inversion instead of p regressions.
-    # Ill-conditioned but full-rank matrices lose some precision, but their
-    # VIFs are huge anyway, so the conclusion is unchanged.
-    if np.linalg.matrix_rank(corr) == corr.shape[0]:
+    # With full numerical rank, R is invertible, so VIF_j = (R^-1)_jj. This needs one inversion
+    # instead of p regressions. With perfect collinearity, R is singular, but its rounding error
+    # grows with n: with the default tolerance of matrix_rank (p * eps * s_max), its smallest
+    # singular value can be counted as non-zero, and inv(R) then returns huge negative VIFs. The
+    # relative tolerance therefore scales with max(n, p), as in _lstsq.
+    if np.linalg.matrix_rank(corr, rtol=max(n, p) * np.finfo(np.float64).eps) == p:
         vif_values = np.diag(np.linalg.inv(corr))
     # Correlation matrix not invertible, fall back to one OLS regression per variable.
     else:
         warnings.warn(
-            "Perfect multicollinearity detected; falling back to per-variable OLS regressions.",
+            "Perfect or near-perfect multicollinearity detected; falling back to per-variable "
+            "OLS regressions.",
             UserWarning,
             stacklevel=2,
         )
@@ -1570,6 +1603,21 @@ def vif(data):
     vif_arr[mask_non_constant] = vif_values
     vif_df = pd.DataFrame({"variables": output_cols, "VIF": vif_arr})
     return _postprocess_dataframe(vif_df)
+
+
+def _contains_only_numbers(col):
+    """Whether a column of dtype object, string or category contains only numbers (and NaN)."""
+    if isinstance(col.dtype, pd.CategoricalDtype):
+        col = col.cat.categories.to_series()
+
+    def only_numbers(s):
+        return pd.to_numeric(s.dropna(), errors="coerce").notna().all()
+
+    try:
+        # Check the first values before the whole column, to skip the columns of text quickly.
+        return bool(only_numbers(col.head(10)) and only_numbers(col) and col.notna().any())
+    except (TypeError, ValueError):
+        return False
 
 
 def _vif_ols(X):
@@ -1583,21 +1631,26 @@ def _vif_ols(X):
     where :math:`R_j^2` is the coefficient of determination of the regression of
     column :math:`j` on the other columns. A column that is perfectly explained by
     the others (:math:`1 - R_j^2 \leq` `tol`) gets a VIF of ``np.inf``.
+
+    The columns of X must not be constant. They are standardized first: :math:`R_j^2` does not
+    depend on the units of the data, but the rank decision of :py:func:`_lstsq` does, and the
+    columns with a small scale (or the intercept) would otherwise be treated as zero next to a
+    column with a large scale. The standardized columns are centered, so no intercept is needed.
     """
     # Tolerance below which a column is considered perfectly collinear with the others.
     tol = 1e-12
 
-    vif_values = np.empty(X.shape[1])
-    n = X.shape[0]
-    for idx in range(X.shape[1]):
-        # Regress column idx on the remaining columns plus an intercept.
-        y = X[:, idx]
-        others = np.column_stack((np.ones(n), np.delete(X, idx, axis=1)))
+    Z = (X - X.mean(axis=0)) / X.std(axis=0)
+    vif_values = np.empty(Z.shape[1])
+    for idx in range(Z.shape[1]):
+        # Regress column idx on the remaining columns.
+        y = Z[:, idx]
+        others = np.delete(Z, idx, axis=1)
         coef, *_ = _lstsq(others, y)
         resid = y - others @ coef
 
         # VIF = 1 / (1 - R^2); return inf when 1 - R^2 is ~0 to avoid dividing by zero.
-        r2 = 1 - (resid @ resid) / ((y - y.mean()) @ (y - y.mean()))
-        vif_values[idx] = np.inf if 1 - r2 <= tol else 1 / (1 - r2)
+        one_minus_r2 = (resid @ resid) / (y @ y)
+        vif_values[idx] = np.inf if one_minus_r2 <= tol else 1 / one_minus_r2
 
     return vif_values

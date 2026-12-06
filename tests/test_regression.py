@@ -729,10 +729,12 @@ def test_logistic_regression_constant_column_without_intercept():
     (
         # Invalid input type.
         [np.arange(10).reshape(5, 2).tolist(), TypeError, "pandas DataFrame or a numpy ndarray"],
-        # narray must be 2-dimensional.
+        # ndarray must be 2-dimensional.
         [np.ones(10), ValueError, "ndarray must be 2-dimensional"],
-        # Invalid dtype (object) for input ndarray.
+        # Invalid dtype (string) for input ndarray.
         [np.array([["a", "b"]]), ValueError, "Input ndarray of dtype"],
+        # Invalid dtype (object, non-numeric) for input ndarray.
+        [np.array([[1, "a"]], dtype=object), ValueError, "Input ndarray of dtype"],
         # Invalid dtype (datetime) for input ndarray.
         [
             np.array([["2024-01-01", "2024-01-02"]], dtype="datetime64[D]"),
@@ -743,6 +745,8 @@ def test_logistic_regression_constant_column_without_intercept():
         [tips[["sex", "smoker"]], ValueError, "does not contain any numeric data"],
         # Input contains only a single numerical column.
         [tips[["tip", "sex"]], ValueError, "at least two numeric columns"],
+        # Every row contains a missing value.
+        [tips[["tip", "size"]].assign(empty=np.nan), ValueError, "at least two rows"],
         # Input must have more rows than columns.
         [np.arange(10).reshape(2, 5), ValueError, "must have more rows than numeric variables"],
         # Constant columns are removed, leaving fewer than two columns to analyse.
@@ -777,7 +781,7 @@ def test_vif_inv_corr_matrix_matches_statsmodels(as_numpy):
         vif_ratios.append(variance_inflation_factor(exog, idx))
     expected = np.asarray(vif_ratios)
 
-    # Test that OLS fallaback approach computes correctly VIF.
+    # Test that OLS fallback approach computes correctly VIF.
     if as_numpy:
         result_ols = _vif_ols(np.asarray(data_sm, dtype=float))
         assert_almost_equal(expected, result_ols, decimal=5)
@@ -801,7 +805,7 @@ def test_vif_nan_constant_columns():
     data.insert(3, "const2", 999)
 
     # Calculate VIF and check position of nan match index of constant columns.
-    with pytest.warns(UserWarning, match="Columns with zero variance"):
+    with pytest.warns(UserWarning, match=re.escape("zero variance found: ['const1', 'const2']")):
         result = vif(data)
     vif_values = result["VIF"].to_numpy()
     assert_equal(np.flatnonzero(np.isnan(vif_values)), np.array([1, 3]))
@@ -842,3 +846,37 @@ def test_vif_fallback_to_ols():
         result = vif(data)
     assert np.isinf(result.loc[:1, "VIF"]).all()
     assert_allclose(result["VIF"].to_numpy(), _vif_ols(data.to_numpy()))
+
+
+def test_vif_perfect_collinearity_large_n_and_scales():
+    """Test that perfectly collinear variables get VIF=inf with a large sample and very different
+    scales (rounding errors grow with n, and a large scale can hide the other variables)."""
+    rng = np.random.default_rng(2)
+    n = 20000
+    # Dummy-variable trap: the one-hot columns sum to one.
+    df = pd.get_dummies(pd.Series(rng.integers(0, 5, n)), prefix="d")
+    df["a"] = rng.normal(size=n)
+    df["big"] = 1e13 * (2 + rng.normal(size=n))
+    with pytest.warns(UserWarning, match="falling back to per-variable OLS"):
+        result = vif(df)["VIF"].to_numpy()
+    assert np.isinf(result[:5]).all()
+    assert_allclose(result[5:], 1, atol=0.01)
+
+
+@pytest.mark.filterwarnings("ignore:the matrix subclass:PendingDeprecationWarning")
+def test_vif_input_conversion():
+    """Test np.matrix, masked and object arrays, and DataFrame columns of numbers with a
+    non-numeric dtype."""
+    X = tips.select_dtypes(np.number).to_numpy()
+    expected = vif(X)
+    assert_frame_equal(vif(np.asmatrix(X)), expected)
+    assert_frame_equal(vif(X.astype(object)), expected)
+    # Masked entries are treated as missing values.
+    mask = np.zeros(X.shape, dtype=bool)
+    mask[0, 0] = True
+    with pytest.warns(UserWarning, match=re.escape("(1 of 244) were removed")):
+        assert_frame_equal(vif(np.ma.masked_array(X, mask=mask)), vif(X[1:]))
+    # Columns of numbers stored with a non-numeric dtype are ignored with a warning.
+    df = tips[["total_bill", "tip", "size"]].astype({"size": object})
+    with pytest.warns(UserWarning, match=re.escape("Columns ['size'] contain only numbers")):
+        assert vif(df)["variables"].tolist() == ["total_bill", "tip"]
