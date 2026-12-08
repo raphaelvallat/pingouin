@@ -4,19 +4,67 @@ import warnings
 
 import numpy as np
 import pandas as pd
-from scipy.stats import binom, power_divergence
+from scipy.stats import binom, chisquare, power_divergence
 from scipy.stats import chi2 as sp_chi2
 from scipy.stats.contingency import expected_freq
 
 from .power import power_chi2
 from .utils import _postprocess_dataframe, _register_dataframe_method
 
-__all__ = ["chi2_independence", "chi2_mcnemar", "dichotomous_crosstab"]
+__all__ = ["chi2_gof", "chi2_independence", "chi2_mcnemar", "dichotomous_crosstab"]
 
 
 ###############################################################################
 # CHI-SQUARED TESTS
 ###############################################################################
+
+
+def chi2_gof(observed, expected=None, *, ddof=0):
+    observed = np.asarray(observed)
+    if observed.ndim != 1 or observed.size < 2:
+        raise ValueError("observed must be one-dimensional with at least two counts.")
+    if observed.dtype.kind not in "iuf":
+        raise ValueError("observed counts must be finite real numbers.")
+    with np.errstate(over="ignore"):
+        observed = observed.astype(float)
+        total = observed.sum()
+    if not np.isfinite(total) or total <= 0 or (observed < 0).any():
+        raise ValueError("observed counts must be nonnegative with a finite positive total.")
+
+    if expected is None:
+        expected = np.full(observed.size, total / observed.size)
+    else:
+        expected = np.asarray(expected)
+        if expected.shape != observed.shape:
+            raise ValueError("expected must have the same shape as observed.")
+        if expected.dtype.kind not in "iuf":
+            raise ValueError("expected counts must be finite real numbers.")
+        with np.errstate(over="ignore"):
+            expected = expected.astype(float)
+    if (expected <= 0).any():
+        raise ValueError("expected counts must be strictly positive.")
+    with np.errstate(over="ignore"):
+        expected_total = expected.sum()
+    if not np.isfinite(expected_total):
+        raise ValueError("expected counts must have a finite total.")
+    # Use SciPy's relative tolerance with double-precision counts.
+    if abs(total - expected_total) > np.sqrt(np.finfo(float).eps) * min(total, expected_total):
+        raise ValueError("observed and expected counts must have the same total.")
+
+    if (
+        isinstance(ddof, (bool, np.bool_))
+        or not isinstance(ddof, numbers.Integral)
+        or not 0 <= ddof < observed.size - 1
+    ):
+        raise ValueError("ddof must be a nonnegative integer leaving positive degrees of freedom.")
+    ddof = int(ddof)
+
+    chi2, pval = chisquare(observed, expected, ddof=ddof, sum_check=False)
+    if (expected < 5).any():
+        warnings.warn("Low count: some expected counts are less than 5.", UserWarning, stacklevel=2)
+
+    dof = observed.size - 1 - ddof
+    return _postprocess_dataframe(pd.DataFrame({"chi2": [chi2], "dof": [dof], "pval": [pval]}))
 
 
 @_register_dataframe_method
