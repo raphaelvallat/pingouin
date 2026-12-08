@@ -45,15 +45,19 @@ def chi2_independence(data, x, y, correction=True):
     observed : :py:class:`pandas.DataFrame`
         The (corrected or not) observed contingency table of frequencies.
     stats : :py:class:`pandas.DataFrame`
-        The test summary, containing four columns:
+        The test summary, containing seven columns:
 
         * ``'test'``: The statistic name
         * ``'lambda'``: The :math:`\\lambda` value used for the power\
                         divergence statistic
         * ``'chi2'``: The test statistic
+        * ``'dof'``: The degrees of freedom
         * ``'pval'``: The p-value of the test
         * ``'cramer'``: The Cramer's V effect size
-        * ``'power'``: The statistical power of the test
+        * ``'power'``: The achieved power of the test at alpha = 0.05,
+          computed with Cohen's :math:`w = \\sqrt{\\chi^2 / n}`, not
+          Cramer's V. The two differ when both dimensions of the table
+          exceed 2, so power cannot be reproduced from ``'cramer'`` then.
 
     Notes
     -----
@@ -189,7 +193,8 @@ def chi2_independence(data, x, y, correction=True):
                 observed.to_numpy(), expected.to_numpy(), ddof=ddof, axis=None, lambda_=lambda_
             )
             cramer = np.sqrt(chi2 / (n * dof_cramer))
-            power = power_chi2(dof=dof, w=cramer, n=n, alpha=0.05)
+            w = np.sqrt(chi2 / n)
+            power = power_chi2(dof=dof, w=w, n=n, alpha=0.05)
         stats.append(
             {
                 "test": name,
