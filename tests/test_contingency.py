@@ -130,13 +130,14 @@ def test_chi2_independence():
     )
     df_3x3 = pd.DataFrame(rows, columns=["x", "y"])
     _, _, stats = pg.chi2_independence(df_3x3, "x", "y")
-    chi2 = stats.at[0, "chi2"]
-    n = len(df_3x3)
-    expected_w = np.sqrt(chi2 / n)
-    expected_cramer = np.sqrt(chi2 / (n * 2))
-    expected_power = pg.power_chi2(dof=4, w=expected_w, n=n, alpha=0.05)
-    assert np.isclose(stats.at[0, "cramer"], expected_cramer)
-    assert np.isclose(stats.at[0, "power"], expected_power)
+    # R: chisq.test(matrix(c(12, 6, 6, 6, 12, 6, 6, 6, 12), 3))$statistic = 9, and
+    # power = 1 - pchisq(qchisq(.95, 4), 4, ncp = 72 * w^2) with w = cramer * sqrt(2)
+    assert np.isclose(stats.at[0, "chi2"], 9.0)
+    assert stats.at[0, "dof"] == 4
+    expected_cramer = [0.25, 0.247252, 0.242676, 0.240012, 0.237977, 0.235702]
+    expected_power = [0.663486, 0.652414, 0.633722, 0.622712, 0.614243, 0.604725]
+    assert np.allclose(stats["cramer"], expected_cramer)
+    assert np.allclose(stats["power"], expected_power)
 
 
 def test_chi2_mcnemar():
