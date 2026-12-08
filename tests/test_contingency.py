@@ -19,6 +19,70 @@ data_ct = pd.DataFrame(
 )
 
 
+@pytest.mark.parametrize(
+    ("observed", "expected", "ddof", "chi2", "dof", "pval"),
+    [
+        ([18, 22, 20, 20], None, 0, 0.4, 3, 0.9402424948393607),
+        ([28, 17, 5], [25, 15, 10], 0, 3.126666666666667, 2, 0.2094367837566573),
+        ([28, 17, 5], [25, 15, 10], np.int64(1), 3.126666666666667, 1, 0.07702107471383619),
+    ],
+)
+def test_chi2_gof(observed, expected, ddof, chi2, dof, pval):
+    # Reference: R's chisq.test() and pchisq() for the adjusted degrees of freedom.
+    result = pg.chi2_gof(observed, expected, ddof=ddof)
+    expected_result = pd.DataFrame({"chi2": [chi2], "dof": [dof], "pval": [pval]})
+    pd.testing.assert_frame_equal(result, expected_result, rtol=1e-12, atol=1e-14)
+
+
+def test_chi2_gof_exact_fit_at_count_threshold():
+    result = pg.chi2_gof(pd.Series([5, 5]), np.array([5.0, 5.0]))
+    expected_result = pd.DataFrame({"chi2": [0.0], "dof": [1], "pval": [1.0]})
+    pd.testing.assert_frame_equal(result, expected_result, check_exact=True)
+
+
+def test_chi2_gof_accepts_roundoff_in_expected_total():
+    result = pg.chi2_gof([10, 10], [10.0, 10.0 + 1e-8])
+    assert 0 < result.at[0, "chi2"] < 1e-15
+    assert result.at[0, "pval"] == pytest.approx(1.0, abs=1e-8)
+
+
+@pytest.mark.parametrize(
+    ("observed", "expected", "ddof", "message"),
+    [
+        ([[10, 10]], None, 0, "one-dimensional"),
+        ([20], None, 0, "at least two counts"),
+        (["10", "10"], None, 0, "observed counts must be finite real numbers"),
+        ([10, np.nan], None, 0, "finite positive total"),
+        ([1e308, 1e308], None, 0, "finite positive total"),
+        ([-1, 21], None, 0, "nonnegative"),
+        ([0, 0], None, 0, "positive total"),
+        ([10, 10], [10], 0, "same shape"),
+        ([10, 10], [10 + 0j, 10 + 0j], 0, "expected counts must be finite real numbers"),
+        ([10, 10], [20, 0], 0, "strictly positive"),
+        ([10, 10], [21, -1], 0, "strictly positive"),
+        ([10, 10], [10, np.nan], 0, "finite total"),
+        ([10, 10], [10, np.inf], 0, "finite total"),
+        ([10, 10], [10, 11], 0, "same total"),
+        ([10, 10], [10, 10 + 1e-6], 0, "same total"),
+        ([10, 10], None, -1, "nonnegative integer"),
+        ([10, 10], None, 1, "positive degrees of freedom"),
+        ([10, 10], None, 0.5, "nonnegative integer"),
+        ([10, 10, 10], None, True, "nonnegative integer"),
+        ([10, 10, 10], None, np.bool_(True), "nonnegative integer"),
+    ],
+)
+def test_chi2_gof_invalid(observed, expected, ddof, message):
+    with pytest.raises(ValueError, match=message):
+        pg.chi2_gof(observed, expected, ddof=ddof)
+
+
+def test_chi2_gof_sparse_counts():
+    with pytest.warns(UserWarning, match="Low count"):
+        result = pg.chi2_gof([0, 6, 6])
+    assert result.at[0, "chi2"] == pytest.approx(6.0)
+    assert result.at[0, "pval"] == pytest.approx(0.04978706836786394)
+
+
 @pytest.mark.filterwarnings("ignore:Low count:UserWarning")
 def test_chi2_independence():
     """Test function chi2_independence."""
