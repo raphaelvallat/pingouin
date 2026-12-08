@@ -47,9 +47,10 @@ def linear_regression(
             are however rarely meaningful.
     weights : array_like
         An optional vector of sample weights to be used in the fitting
-        process, of shape *(n_samples)*. With ``remove_na=True``, weights can also
-        correspond to the complete rows of X and y, in order. Rows with missing
-        weights are dropped in that case. Negative weights are invalid.
+        process, of shape *(n_samples)*. Negative or infinite weights are not
+        allowed. Missing weights are not allowed either, unless
+        ``remove_na=True``, in which case rows with a missing weight are dropped.
+        If not null, a weighted least squares is calculated.
 
         .. versionadded:: 0.3.5
     coef_only : bool
@@ -61,9 +62,9 @@ def linear_regression(
         If True, returns a pandas DataFrame. If False, returns a dictionnary.
     remove_na : bool
         If True, apply a listwise deletion of missing values (i.e. the entire
-        row is removed). Default is False, which will raise an error if missing
-        values are present in either the predictor(s) or dependent
-        variable.
+        row is removed). Rows with a missing value in the predictor(s), the
+        dependent variable or the weights are dropped. Default is False, which
+        will raise an error if missing values are present.
     relimp : bool
         If True, returns the relative importance (= contribution) of
         predictors. This is irrelevant when the predictors are uncorrelated:
@@ -115,8 +116,9 @@ def linear_regression(
         >>> lm['residuals'], lm['df_model'], lm['df_resid'] # doctest: +SKIP
 
         When ``as_dataframe=False`` the dictionary also contains the
-        processed ``X`` and ``y`` arrays (i.e, with NaNs removed if
-        ``remove_na=True``) and the model's predicted values ``pred``.
+        processed ``X`` and ``y`` arrays (i.e, without the rows that
+        ``remove_na=True`` dropped, including rows with a missing weight) and
+        the model's predicted values ``pred``.
 
         >>> lm['X'], lm['y'], lm['pred'] # doctest: +SKIP
 
@@ -355,11 +357,15 @@ def linear_regression(
             raise ValueError("relimp = True is not supported when using weights.")
         if np.isnan(w).any():
             raise ValueError("Missing weights are not accepted.")
+        if np.isinf(w).any():
+            raise ValueError("Infinite weights are not accepted.")
         if (w < 0).any():
             raise ValueError("Negative weights are not accepted.")
         # Do not count weights == 0 in dof
         # This gives similar results as R lm() but different from statsmodels
         n = np.count_nonzero(w)
+        if n < 3:
+            raise ValueError("At least three samples with a nonzero weight are required.")
         # Rescale (whitening). Broadcasting avoids building a dense (n, n) diagonal matrix.
         sw = np.sqrt(w)
         Xw = X * sw[:, None]
@@ -510,27 +516,26 @@ def _prepare_Xy(X, y, remove_na=False, weights=None):
         w = np.asarray(weights, dtype=float)
         if w.ndim != 1:
             raise ValueError("weights must be a 1D array.")
+        # Weights are matched to the rows of X and y by position, so they must cover every row,
+        # including those that remove_na drops below.
+        if w.size != y.size:
+            raise ValueError("weights must be of shape n_samples.")
 
     # Check for NaN / Inf
     if remove_na:
         valid = ~(np.isnan(X).any(axis=1) | np.isnan(y))
-        if w is not None and w.size == y.size:
+        if w is not None:
+            valid &= ~np.isnan(w)
             w = w[valid]
         X, y = X[valid], y[valid]
-    if w is not None:
-        if w.size != y.size:
-            raise ValueError("weights must be of shape n_samples or match the complete rows.")
-        if remove_na:
-            valid_weights = ~np.isnan(w)
-            X, y, w = X[valid_weights], y[valid_weights], w[valid_weights]
+        # remove_na drops missing values only, so the usual advice does not apply to Inf
+        hint = "remove_na=True only removes NaN; please remove Inf manually."
+    else:
+        hint = "Please remove them manually or use remove_na=True."
     if not np.isfinite(y).all():
-        raise ValueError(
-            "Target (y) contains NaN or Inf. Please remove them manually or use remove_na=True."
-        )
+        raise ValueError(f"Target (y) contains NaN or Inf. {hint}")
     if not np.isfinite(X).all():
-        raise ValueError(
-            "Predictors (X) contain NaN or Inf. Please remove them manually or use remove_na=True."
-        )
+        raise ValueError(f"Predictors (X) contain NaN or Inf. {hint}")
 
     if not names:
         names = ["x" + str(i + 1) for i in range(X.shape[1])]
