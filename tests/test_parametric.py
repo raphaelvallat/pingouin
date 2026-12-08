@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
-from numpy.testing import assert_array_equal
+from numpy.testing import assert_allclose, assert_array_equal
 from scipy import stats
 
 from pingouin import read_dataset
@@ -164,6 +164,14 @@ def test_ttest():
     assert round(tt.loc["T_test", "p_val"], 5) == 0.02916
     assert_array_equal(np.round(tt.loc["T_test", "CI95"], 2), [-np.inf, -0.61])
 
+    # Paired achieved power must use Cohen's d_z and match the equivalent one-sample test on x - y
+    pre = np.array([5.5, 2.4, 6.8, 9.6, 4.2])
+    post = np.array([6.4, 3.4, 6.4, 11.0, 4.8])
+    for alt in ("two-sided", "less", "greater"):
+        tt_paired = ttest(pre, post, paired=True, alternative=alt)
+        tt_diff = ttest(pre - post, 0, alternative=alt)
+        assert np.isclose(tt_paired.loc["T_test", "power"], tt_diff.loc["T_test", "power"])
+
     # `paired` accepts any boolean-like value (e.g. numpy bool)
     pd.testing.assert_frame_equal(ttest(a, b, paired=np.True_), ttest(a, b, paired=True))
     pd.testing.assert_frame_equal(ttest(a, b, paired=0), ttest(a, b, paired=False))
@@ -174,6 +182,7 @@ def test_ttest():
     assert str(tt.loc["T_test", "T"]) == str(np.nan)
     assert str(tt.loc["T_test", "p_val"]) == str(np.nan)
     assert tt.loc["T_test", "cohen_d"] == 0.0
+    assert np.isnan(tt.loc["T_test", "power"])
     assert tt.loc["T_test", "BF10"] == str(np.nan)
 
     # 4) Independent two-samples, equal variance (no correction)
@@ -985,3 +994,29 @@ def test_ancova():
     assert aov_names["Source"].tolist() == ["Q", names["Income"], names["BMI"], "Residual"]
     pd.testing.assert_frame_equal(aov.drop(columns="Source"), aov_names.drop(columns="Source"))
     assert aov_names.bw_ == aov.bw_
+
+
+# SciPy warns about catastrophic cancellation for zero-variance data; the results are what matter
+@pytest.mark.filterwarnings("ignore::RuntimeWarning")
+@pytest.mark.parametrize("x", [np.arange(4.0), np.array([0.1, 0.2, 0.3, 0.7])])
+@pytest.mark.parametrize("shift", [-0.1, 1])
+@pytest.mark.parametrize("paired", [True, False])
+@pytest.mark.parametrize("alternative", ["two-sided", "less", "greater"])
+def test_constant_difference(x, shift, paired, alternative):
+    # Paired x + shift vs x, or one-sample x + shift vs mean x, has a constant difference. As
+    # floats, (x + 0.1) - x varies by a few ulps, which an exact zero-variance check would miss.
+    if paired:
+        result = ttest(x + shift, x, paired=True, alternative=alternative)
+    else:
+        result = ttest(np.full(4, shift) + 1, 1, alternative=alternative)
+    expected = (
+        alternative == "two-sided"
+        or (alternative == "greater" and shift > 0)
+        or (alternative == "less" and shift < 0)
+    )
+    assert result.loc["T_test", "power"] == float(expected)
+    lower = -np.inf if alternative == "less" else shift + (0 if paired else 1)
+    upper = np.inf if alternative == "greater" else shift + (0 if paired else 1)
+    assert_allclose(result.loc["T_test", "CI95"], [lower, upper])
+    if alternative == "two-sided":
+        assert float(result.loc["T_test", "BF10"]) > 1e10

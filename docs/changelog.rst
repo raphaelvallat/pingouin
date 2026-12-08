@@ -10,6 +10,8 @@ Unreleased
 
 - :py:func:`pingouin.cronbach_alpha`: with ``nan_policy="listwise"``, the confidence interval used the total number of subjects instead of the number of subjects without missing values, so it was too narrow. The alpha itself is unchanged. Note that R's ``psych::alpha(use="complete.obs")`` also uses the total number of subjects.
 - :py:func:`pingouin.friedman` now raises a ``ValueError`` for an invalid ``method``, instead of an ``UnboundLocalError``.
+- :py:func:`pingouin.ttest`: the achieved power of a paired test is computed from Cohen's :math:`d_z` instead of :math:`d_{avg}`, so it matches the one-sample test on the differences (e.g. 0.963 instead of 0.073 for docstring example 3). The ``cohen_d`` column still reports :math:`d_{avg}`. A constant difference, one-sample or paired, now gives a CI collapsed to that difference, power 1 in its direction (0 against it) and an infinite BF10, instead of NaN.
+- :py:func:`pingouin.bayesfactor_ttest` returns ``inf`` for an infinite T-value, instead of NaN.
 
 **New features**
 

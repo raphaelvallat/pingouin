@@ -69,7 +69,12 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
         * ``'p_val'``: p-value
         * ``'CI95'``: confidence intervals of the difference in means
         * ``'cohen_d'``: Cohen d effect size
-        * ``'power'``: achieved power of the test ( = 1 - type II error)
+        * ``'power'``: achieved power of the test ( = 1 - type II error) at
+          alpha = 0.05. For a paired test, it is computed from Cohen's
+          :math:`d_z` (the mean difference divided by the standard deviation of
+          the differences), so it cannot be reproduced from ``'cohen_d'``, which
+          reports :math:`d_{avg}`. If the differences are constant, power is 1 in
+          their direction and 0 against it, and NaN if they are all zero.
         * ``'BF10'``: Bayes Factor of the alternative hypothesis
 
     See Also
@@ -159,13 +164,13 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
     >>> post = [6.4, 3.4, 6.4, 11.0, 4.8]
     >>> ttest(pre, post, paired=True, alternative="less").round(2)
                T  dof alternative  p_val           CI95  cohen_d  power
-    T_test -2.31    4        less   0.04  [-inf, -0.05]     0.25   0.12
+    T_test -2.31    4        less   0.04  [-inf, -0.05]     0.25   0.60
 
     Now testing the opposite alternative hypothesis
 
     >>> ttest(pre, post, paired=True, alternative="greater").round(2)
                T  dof alternative  p_val          CI95  cohen_d  power
-    T_test -2.31    4     greater   0.96  [-1.35, inf]     0.25   0.02
+    T_test -2.31    4     greater   0.96  [-1.35, inf]     0.25   0.00
 
     3. Paired T-test with missing values.
 
@@ -174,7 +179,7 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
     >>> post = [6.4, 3.4, 6.4, 11.0, 4.8]
     >>> ttest(pre, post, paired=True).round(3)
                 T  dof alternative  p_val           CI95  cohen_d  power   BF10
-    T_test -5.902    3   two-sided   0.01  [-1.5, -0.45]    0.306  0.073  7.169
+    T_test -5.902    3   two-sided   0.01  [-1.5, -0.45]    0.306  0.963  7.169
 
     Compare with SciPy
 
@@ -272,6 +277,11 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
     # Effect size
     d = compute_effsize(x, y, paired=paired, eftype="cohen")
 
+    # A constant difference (one-sample or paired) makes the standard error zero, up to rounding,
+    # so the CI, power and Bayes factor take their limiting values instead
+    const = _constant_difference(x - y) if ny == 1 or paired else None
+    shifted = const is not None and const != 0
+
     # Confidence interval for the (difference in) means
     # Compare to the t.test r function
     if alternative == "two-sided":
@@ -280,7 +290,10 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
     else:
         conf = confidence
     tcrit = t.ppf(conf, dof)
-    ci = np.array([tval - tcrit, tval + tcrit]) * se
+    if shifted:
+        ci = np.array([const, const])
+    else:
+        ci = np.array([tval - tcrit, tval + tcrit]) * se
     if ny == 1:
         ci += y
 
@@ -293,15 +306,22 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
     ci_name = "CI%.0f" % (100 * confidence)
 
     # Achieved power
-    if ny == 1:
+    if const is not None:
+        # Infinite noncentrality in the direction of the difference; undefined if it is zero
+        if const == 0:
+            power = np.nan
+        else:
+            power = float(alternative == "two-sided" or (alternative == "greater") == (const > 0))
+    elif ny == 1:
         # One-sample
         power = power_ttest(
             d=d, n=nx, power=None, alpha=0.05, contrast="one-sample", alternative=alternative
         )
     elif paired:
-        # Paired two-sample
+        # Paired two-sample: power_ttest expects Cohen's d_z (SD of differences), not d_avg
+        dz = compute_effsize(x, y, paired=True, eftype="cohen_dz")
         power = power_ttest(
-            d=d, n=nx, power=None, alpha=0.05, contrast="paired", alternative=alternative
+            d=dz, n=nx, power=None, alpha=0.05, contrast="paired", alternative=alternative
         )
     else:
         # Independent two-samples
@@ -326,11 +346,26 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
     }
 
     if alternative == "two-sided":
-        stats["BF10"] = bayesfactor_ttest(tval, nx, ny, paired=paired, alternative=alternative, r=r)
+        # For a constant difference stored as floats, SciPy's T is huge but finite, where the
+        # numerical integral underflows; the limit is the infinite T of an exact zero variance
+        t_bf = np.copysign(np.inf, const) if shifted else tval
+        stats["BF10"] = bayesfactor_ttest(t_bf, nx, ny, paired=paired, alternative=alternative, r=r)
 
     # Convert to dataframe
     stats = pd.DataFrame(stats, index=["T_test"])
     return _postprocess_dataframe(stats)
+
+
+def _constant_difference(diff):
+    """Return the mean of ``diff`` if its values are equal up to rounding, else None.
+
+    An exact ``se == 0`` test misses differences stored as floats, such as ``(x + 0.1) - x``,
+    whose standard deviation is a few ulps instead of zero.
+    """
+    mean = np.mean(diff)
+    if np.std(diff) <= 8 * np.finfo(float).eps * abs(mean):
+        return float(mean)
+    return None
 
 
 def _pivot_rm(data, dv, within, subject, between=None):
