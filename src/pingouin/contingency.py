@@ -35,6 +35,7 @@ def chi2_gof(observed, expected=None, *, ddof=0):
         same total as the observed counts (up to floating-point tolerance).
         If omitted, all categories are assumed equally likely. To use
         hypothesized probabilities, multiply them by the total observed count.
+        Masked entries are rejected in either input.
     ddof : int, optional
         Nonnegative adjustment to the degrees of freedom. The default is
         zero. The resulting degrees of freedom, ``len(observed) - 1 - ddof``,
@@ -92,11 +93,17 @@ def chi2_gof(observed, expected=None, *, ddof=0):
         chi2  dof   pval
     0  3.127    2  0.209
     """
+    if np.ma.is_masked(observed):
+        raise ValueError("observed counts must not contain masked entries.")
     observed = np.asarray(observed)
     if observed.ndim != 1 or observed.size < 2:
         raise ValueError("observed must be one-dimensional with at least two counts.")
     if observed.dtype.kind not in "iuf":
         raise ValueError("observed counts must be finite real numbers.")
+    # Keep the double-precision tolerance and allow for rounding before conversion.
+    rtol = np.sqrt(np.finfo(float).eps)
+    if observed.dtype.kind == "f":
+        rtol = max(rtol, 2 * float(np.finfo(observed.dtype).eps))
     with np.errstate(over="ignore"):
         observed = observed.astype(float)
         total = observed.sum()
@@ -106,11 +113,15 @@ def chi2_gof(observed, expected=None, *, ddof=0):
     if expected is None:
         expected = np.full(observed.size, total / observed.size)
     else:
+        if np.ma.is_masked(expected):
+            raise ValueError("expected counts must not contain masked entries.")
         expected = np.asarray(expected)
         if expected.shape != observed.shape:
             raise ValueError("expected must have the same shape as observed.")
         if expected.dtype.kind not in "iuf":
             raise ValueError("expected counts must be finite real numbers.")
+        if expected.dtype.kind == "f":
+            rtol = max(rtol, 2 * float(np.finfo(expected.dtype).eps))
         with np.errstate(over="ignore"):
             expected = expected.astype(float)
     if (expected <= 0).any():
@@ -119,8 +130,7 @@ def chi2_gof(observed, expected=None, *, ddof=0):
         expected_total = expected.sum()
     if not np.isfinite(expected_total):
         raise ValueError("expected counts must have a finite total.")
-    # Use SciPy's relative tolerance with double-precision counts.
-    if abs(total - expected_total) > np.sqrt(np.finfo(float).eps) * min(total, expected_total):
+    if abs(total - expected_total) > rtol * min(total, expected_total):
         raise ValueError("observed and expected counts must have the same total.")
 
     if (

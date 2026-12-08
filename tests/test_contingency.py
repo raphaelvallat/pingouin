@@ -46,24 +46,35 @@ def test_chi2_gof_accepts_roundoff_in_expected_total():
     assert result.at[0, "pval"] == pytest.approx(1.0, abs=1e-8)
 
 
+def test_chi2_gof_accepts_float32_roundoff_in_expected_total():
+    expected = np.full(3, 1 / 3, dtype=np.float32) * np.float32(100)
+    result = pg.chi2_gof([33, 33, 34], expected)
+    assert result.at[0, "chi2"] == pytest.approx(0.02)
+    assert result.at[0, "dof"] == 2
+    assert result.at[0, "pval"] == pytest.approx(np.exp(-0.01))
+
+
 @pytest.mark.parametrize(
     ("observed", "expected", "ddof", "message"),
     [
         ([[10, 10]], None, 0, "one-dimensional"),
         ([20], None, 0, "at least two counts"),
         (["10", "10"], None, 0, "observed counts must be finite real numbers"),
+        (np.ma.array([10, 100, 10], mask=[0, 1, 0]), None, 0, "observed.*masked"),
         ([10, np.nan], None, 0, "finite positive total"),
         ([1e308, 1e308], None, 0, "finite positive total"),
         ([-1, 21], None, 0, "nonnegative"),
         ([0, 0], None, 0, "positive total"),
         ([10, 10], [10], 0, "same shape"),
         ([10, 10], [10 + 0j, 10 + 0j], 0, "expected counts must be finite real numbers"),
+        ([40, 40, 40], np.ma.array([10, 100, 10], mask=[0, 1, 0]), 0, "expected.*masked"),
         ([10, 10], [20, 0], 0, "strictly positive"),
         ([10, 10], [21, -1], 0, "strictly positive"),
         ([10, 10], [10, np.nan], 0, "finite total"),
         ([10, 10], [10, np.inf], 0, "finite total"),
         ([10, 10], [10, 11], 0, "same total"),
         ([10, 10], [10, 10 + 1e-6], 0, "same total"),
+        ([33, 33, 34], np.array([33, 33, 34.001], dtype=np.float32), 0, "same total"),
         ([10, 10], None, -1, "nonnegative integer"),
         ([10, 10], None, 1, "positive degrees of freedom"),
         ([10, 10], None, 0.5, "nonnegative integer"),
