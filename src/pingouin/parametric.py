@@ -279,7 +279,7 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
 
     # A constant difference (one-sample or paired) makes the standard error zero, up to rounding,
     # so the CI, power and Bayes factor take their limiting values instead
-    const = _constant_difference(x - y) if ny == 1 or paired else None
+    const = _constant_difference(x, y) if ny == 1 or paired else None
     shifted = const is not None and const != 0
 
     # Confidence interval for the (difference in) means
@@ -356,14 +356,22 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
     return _postprocess_dataframe(stats)
 
 
-def _constant_difference(diff):
-    """Return the mean of ``diff`` if its values are equal up to rounding, else None.
+def _constant_difference(x, y):
+    """Return the mean of ``x - y`` if its values are equal up to rounding, else None.
 
     An exact ``se == 0`` test misses differences stored as floats, such as ``(x + 0.1) - x``,
-    whose standard deviation is a few ulps instead of zero.
+    whose standard deviation is a few ulps instead of zero. The rounding error of each
+    ``x_i - y_i`` is relative to the size of that pair, not of the difference, so the tolerance
+    is set per pair: a single large value must not loosen the test for the others. A mean that
+    is itself within rounding of zero is returned as exactly 0, so that ``x`` and ``y`` equal
+    up to rounding are treated as identical rather than as a tiny shift.
     """
+    diff = x - y
+    tol = 8 * np.finfo(float).eps * np.maximum(np.abs(x), np.abs(y))
+    if np.all(np.abs(diff) <= tol):
+        return 0.0
     mean = np.mean(diff)
-    if np.std(diff) <= 8 * np.finfo(float).eps * abs(mean):
+    if np.all(np.abs(diff - mean) <= tol):
         return float(mean)
     return None
 
