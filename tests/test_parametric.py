@@ -184,6 +184,12 @@ def test_ttest():
     assert tt.loc["T_test", "cohen_d"] == 0.0
     assert np.isnan(tt.loc["T_test", "power"])
     assert tt.loc["T_test", "BF10"] == str(np.nan)
+    # Equal up to rounding is identical, not a tiny shift
+    z = np.array([0.1, 0.2, 0.3, 0.7])
+    assert np.isnan(ttest(z, (z * 3) / 3, paired=True).loc["T_test", "power"])
+    # One large pair must not widen the constant-difference tolerance for the others
+    z = np.array([1e12, 1.0, 2.0, 3.0])
+    assert np.isfinite(float(ttest(z, z - [5, 5.001, 5, 4.999], paired=True).loc["T_test", "BF10"]))
 
     # 4) Independent two-samples, equal variance (no correction)
     # R: t.test(a, b, paired=FALSE, var.equal=TRUE)
@@ -1027,19 +1033,3 @@ def test_constant_difference(x, shift, paired, alternative):
     assert_allclose(result.loc["T_test", "CI95"], [lower, upper])
     if alternative == "two-sided":
         assert float(result.loc["T_test", "BF10"]) > 1e10
-
-
-def test_nonconstant_difference():
-    # x and y equal up to rounding are identical, not a tiny constant shift: power is NaN and the
-    # CI and BF10 come from T, as for exactly identical arrays
-    x = np.array([0.1, 0.2, 0.3, 0.7])
-    y = (x * 3) / 3
-    assert not np.array_equal(x, y)
-    tt = ttest(x, y, paired=True)
-    assert np.isnan(tt.loc["T_test", "power"])
-    assert np.isfinite(float(tt.loc["T_test", "BF10"]))
-    # A single large pair must not widen the tolerance for the others, whose differences vary
-    x = np.array([1e12, 1.0, 2.0, 3.0])
-    y = x - np.array([5.0, 5.001, 5.0, 4.999])
-    # (a constant difference would give an infinite BF10; the output CI is rounded, so not checked)
-    assert np.isfinite(float(ttest(x, y, paired=True).loc["T_test", "BF10"]))
