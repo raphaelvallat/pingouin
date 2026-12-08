@@ -998,13 +998,17 @@ def test_ancova():
 
 # SciPy warns about catastrophic cancellation for zero-variance data; the results are what matter
 @pytest.mark.filterwarnings("ignore::RuntimeWarning")
-@pytest.mark.parametrize("x", [np.arange(4.0), np.array([0.1, 0.2, 0.3, 0.7])])
+@pytest.mark.parametrize(
+    "x",
+    [np.arange(4.0), np.array([0.1, 0.2, 0.3, 0.7]), np.array([100.0, 200.0, 300.0, 700.0])],
+)
 @pytest.mark.parametrize("shift", [-0.1, 1])
 @pytest.mark.parametrize("paired", [True, False])
 @pytest.mark.parametrize("alternative", ["two-sided", "less", "greater"])
 def test_constant_difference(x, shift, paired, alternative):
     # Paired x + shift vs x, or one-sample x + shift vs mean x, has a constant difference. As
     # floats, (x + 0.1) - x varies by a few ulps, which an exact zero-variance check would miss.
+    # Those ulps scale with x, not with the shift, hence the large-valued x.
     if paired:
         result = ttest(x + shift, x, paired=True, alternative=alternative)
     else:
