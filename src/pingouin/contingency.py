@@ -20,6 +20,78 @@ __all__ = ["chi2_gof", "chi2_independence", "chi2_mcnemar", "dichotomous_crossta
 
 
 def chi2_gof(observed, expected=None, *, ddof=0):
+    """
+    Pearson's chi-square goodness-of-fit test for categorical counts.
+
+    Parameters
+    ----------
+    observed : array_like
+        One-dimensional observed counts, in category order. Counts must be
+        finite and nonnegative, with a positive total and at least two
+        categories.
+    expected : array_like, optional
+        One-dimensional expected counts, in the same category order as
+        ``observed``. Counts must be finite and strictly positive, with the
+        same total as the observed counts (up to floating-point tolerance).
+        If omitted, all categories are assumed equally likely. To use
+        hypothesized probabilities, multiply them by the total observed count.
+    ddof : int, optional
+        Nonnegative adjustment to the degrees of freedom. The default is
+        zero. The resulting degrees of freedom, ``len(observed) - 1 - ddof``,
+        must be positive.
+
+    Returns
+    -------
+    stats : :py:class:`pandas.DataFrame`
+        A one-row DataFrame with ``'chi2'`` (test statistic), ``'dof'``
+        (degrees of freedom), and ``'pval'`` (p-value).
+
+    See Also
+    --------
+    chi2_independence : Chi-square test of independence in a contingency table.
+    chi2_mcnemar : McNemar's test for paired binary observations.
+
+    Notes
+    -----
+    The null hypothesis is that independent observations come from a
+    categorical distribution with specified probabilities. For example, if
+    the null probabilities are 0.5, 0.3 and 0.2 and there are 50 observations,
+    the expected counts are 25, 15 and 10.
+
+    For :math:`k` categories, Pearson's statistic is
+
+    .. math::
+
+        X^2 = \\sum_{i=1}^{k} \\frac{(O_i - E_i)^2}{E_i},
+
+    where :math:`O_i` and :math:`E_i` are the observed and expected counts in
+    category :math:`i`. The p-value is the upper-tail probability of a
+    chi-square distribution with ``k - 1 - ddof`` degrees of freedom. This
+    function wraps :py:func:`scipy.stats.chisquare` for one sample.
+
+    The chi-square approximation can be unreliable with sparse counts. A
+    warning is issued if any expected count is below five. If parameters
+    were estimated from the data, the appropriate degrees of freedom depend
+    on how they were fitted. If the usual chi-square approximation applies
+    after efficient maximum likelihood estimation, set ``ddof`` to the number
+    of fitted parameters. Do not use this test for paired or repeated
+    observations.
+
+    Examples
+    --------
+    Test whether four categories are equally likely.
+
+    >>> import pingouin as pg
+    >>> pg.chi2_gof([18, 22, 20, 20]).round(3)
+       chi2  dof  pval
+    0   0.4    3  0.94
+
+    Test a hypothesized 5:3:2 ratio among 50 observations.
+
+    >>> pg.chi2_gof([28, 17, 5], expected=[25, 15, 10]).round(3)
+        chi2  dof   pval
+    0  3.127    2  0.209
+    """
     observed = np.asarray(observed)
     if observed.ndim != 1 or observed.size < 2:
         raise ValueError("observed must be one-dimensional with at least two counts.")

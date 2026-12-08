@@ -60,6 +60,7 @@ Contingency
 .. autosummary::
    :toctree: generated/
 
+   chi2_gof
    chi2_independence
    chi2_mcnemar
    dichotomous_crosstab
