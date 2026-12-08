@@ -1,5 +1,7 @@
 # Author: Antoine Weill--Duflos <antoine@weill-duflos.fr>
 # Date July 2019
+import warnings
+
 import numpy as np
 import pytest
 
@@ -18,7 +20,9 @@ def test_tost():
     assert tost(a, a).at["TOST", "pval"] < 0.05
     assert tost(a, a, paired=True).at["TOST", "pval"] < 0.05
     assert tost(a, b).at["TOST", "pval"] > 0.5
-    with pytest.warns(RuntimeWarning, match="invalid value"):
+    # A constant paired difference: SciPy warns about precision loss, which is beside the point here
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
         assert tost(a, b, paired=True).at["TOST", "pval"] > 0.5
 
     # Check all arguments with good data
