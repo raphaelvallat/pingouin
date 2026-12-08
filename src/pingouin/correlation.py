@@ -1343,6 +1343,10 @@ def distance_corr(x, y, alternative="greater", n_boot=1000, seed=None):
     Note that by contrast to Pearson's correlation, the distance correlation
     cannot be negative, i.e :math:`0 \\leq \\text{dCor} \\leq 1`.
 
+    If ``x`` or ``y`` is constant, its distance variance is zero and dCor is
+    defined as 0, as in the energy R package. The p-value is then NaN, since
+    every permutation gives the same statistic.
+
     Results have been tested against the
     `energy <https://cran.r-project.org/web/packages/energy/energy.pdf>`_
     R package.
@@ -1405,8 +1409,14 @@ def distance_corr(x, y, alternative="greater", n_boot=1000, seed=None):
     dcov2_yy = np.vdot(B, B) / n2
     denom = np.sqrt(np.sqrt(dcov2_xx) * np.sqrt(dcov2_yy))
 
-    # Compute sample distance correlation
-    dcor = np.sqrt(np.vdot(A, B) / n2) / denom
+    # A constant x or y has zero distance variance. dCor is then defined as 0 (Székely et al.
+    # 2007, as in the energy R package), and every permutation ties with it, so no p-value.
+    if denom == 0:
+        return (0.0, np.nan) if n_boot is not None and n_boot > 1 else 0.0
+
+    # Compute sample distance correlation. Rounding can push the V-statistic of nearly
+    # independent samples a hair below zero, so clip it before the square root.
+    dcor = np.sqrt(max(np.vdot(A, B) / n2, 0.0)) / denom
 
     # Compute p-value using a permutation procedure
     if n_boot is not None and n_boot > 1:
@@ -1416,8 +1426,9 @@ def distance_corr(x, y, alternative="greater", n_boot=1000, seed=None):
         bootstat = np.empty(n_boot)
         for i in range(n_boot):
             p = bootsam[i]
-            dcov2_xy = np.vdot(A, B[p][:, p]) / n2
-            bootstat[i] = np.sqrt(dcov2_xy) / denom
+            # np.ix_ permutes rows and columns in one copy instead of two
+            dcov2_xy = np.vdot(A, B[np.ix_(p, p)]) / n2
+            bootstat[i] = np.sqrt(max(dcov2_xy, 0.0)) / denom
 
         pval = _perm_pval(bootstat, dcor, alternative=alternative)
         return dcor, pval
