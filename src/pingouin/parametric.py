@@ -360,15 +360,18 @@ def _constant_difference(x, y):
     """Return the mean of ``x - y`` if its values are equal up to rounding, else None.
 
     An exact ``se == 0`` test misses differences stored as floats, such as ``(x + 0.1) - x``,
-    whose standard deviation is a few ulps instead of zero. Those ulps are relative to the size
-    of ``x`` and ``y``, not of the difference: with ``x = [100, 200, 300, 700]``, the rounding
-    error of ``(x + 0.1) - x`` is about 1e-14, far above ``eps * 0.1``. The tolerance therefore
-    scales with the largest absolute value of the inputs.
+    whose standard deviation is a few ulps instead of zero. The rounding error of each
+    ``x_i - y_i`` is relative to the size of that pair, not of the difference, so the tolerance
+    is set per pair: a single large value must not loosen the test for the others. A mean that
+    is itself within rounding of zero is returned as exactly 0, so that ``x`` and ``y`` equal
+    up to rounding are treated as identical rather than as a tiny shift.
     """
     diff = x - y
+    tol = 8 * np.finfo(float).eps * np.maximum(np.abs(x), np.abs(y))
+    if np.all(np.abs(diff) <= tol):
+        return 0.0
     mean = np.mean(diff)
-    scale = max(np.max(np.abs(x)), np.max(np.abs(y)), abs(mean))
-    if np.std(diff) <= 8 * np.finfo(float).eps * scale:
+    if np.all(np.abs(diff - mean) <= tol):
         return float(mean)
     return None
 

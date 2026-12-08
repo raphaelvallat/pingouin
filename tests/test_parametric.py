@@ -1008,19 +1008,38 @@ def test_ancova():
 def test_constant_difference(x, shift, paired, alternative):
     # Paired x + shift vs x, or one-sample x + shift vs mean x, has a constant difference. As
     # floats, (x + 0.1) - x varies by a few ulps, which an exact zero-variance check would miss.
-    # Those ulps scale with x, not with the shift, hence the large-valued x.
+    # Those ulps scale with x, not with the shift, hence the large-valued x. The one-sample case
+    # tests x.max() + shift against a population mean of x.max(), at each scale.
     if paired:
         result = ttest(x + shift, x, paired=True, alternative=alternative)
+        center = shift
     else:
-        result = ttest(np.full(4, shift) + 1, 1, alternative=alternative)
+        result = ttest(np.full(4, x.max() + shift), x.max(), alternative=alternative)
+        center = x.max() + shift
     expected = (
         alternative == "two-sided"
         or (alternative == "greater" and shift > 0)
         or (alternative == "less" and shift < 0)
     )
     assert result.loc["T_test", "power"] == float(expected)
-    lower = -np.inf if alternative == "less" else shift + (0 if paired else 1)
-    upper = np.inf if alternative == "greater" else shift + (0 if paired else 1)
+    lower = -np.inf if alternative == "less" else center
+    upper = np.inf if alternative == "greater" else center
     assert_allclose(result.loc["T_test", "CI95"], [lower, upper])
     if alternative == "two-sided":
         assert float(result.loc["T_test", "BF10"]) > 1e10
+
+
+def test_nonconstant_difference():
+    # x and y equal up to rounding are identical, not a tiny constant shift: power is NaN and the
+    # CI and BF10 come from T, as for exactly identical arrays
+    x = np.array([0.1, 0.2, 0.3, 0.7])
+    y = (x * 3) / 3
+    assert not np.array_equal(x, y)
+    tt = ttest(x, y, paired=True)
+    assert np.isnan(tt.loc["T_test", "power"])
+    assert np.isfinite(float(tt.loc["T_test", "BF10"]))
+    # A single large pair must not widen the tolerance for the others, whose differences vary
+    x = np.array([1e12, 1.0, 2.0, 3.0])
+    y = x - np.array([5.0, 5.001, 5.0, 4.999])
+    # (a constant difference would give an infinite BF10; the output CI is rounded, so not checked)
+    assert np.isfinite(float(ttest(x, y, paired=True).loc["T_test", "BF10"]))
