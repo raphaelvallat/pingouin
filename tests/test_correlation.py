@@ -384,13 +384,14 @@ def test_distance_corr():
         a[2, 4] = np.nan
         distance_corr(a, b)
 
-    # Rounding can make the V-statistic of independent samples slightly negative (-1.5e-18 here);
-    # clipped, dCor is 0 instead of NaN, with no RuntimeWarning from np.sqrt
+    # The V-statistic of these independent samples is zero up to rounding, whose sign depends on
+    # the platform (-1.5e-18 on Apple M1). Clipped, dCor is ~0 instead of NaN, with no
+    # RuntimeWarning from np.sqrt, and the p-value is defined.
     x_ind = [2.0, 1.0, 1.0, 1.0, 2.0, 2.0]
     y_ind = [2.0, 2.0, 2.0, 1.0, 1.0, 2.0]
-    assert distance_corr(x_ind, y_ind, n_boot=None) == 0.0
     dcor_ind, pval_ind = distance_corr(x_ind, y_ind, seed=0)
-    assert dcor_ind == 0.0 and pval_ind == 1.0
+    assert 0 <= dcor_ind < 1e-6
+    assert 0 < pval_ind <= 1
 
     # A constant variable has zero distance variance: dCor is 0 and the p-value is undefined, as in
     # R: energy::dcor(1:5, rep(3, 5)) = 0 and energy::dcor.test(...)$p.value = NA
