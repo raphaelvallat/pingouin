@@ -194,14 +194,13 @@ def mwu(x, y, alternative="two-sided", **kwargs):
 
     The common language effect size is the proportion of pairs where ``x`` is
     higher than ``y``. It was first introduced by McGraw and Wong (1992) [3]_.
-    Pingouin uses a brute-force version of the formula given by Vargha and
-    Delaney 2000 [4]_:
+    Pingouin uses the formula given by Vargha and Delaney 2000 [4]_:
 
     .. math:: \\text{CL} = P(X > Y) + .5 \\times P(X = Y)
 
-    The advantage is of this method are twofold. First, the brute-force
-    approach pairs each observation of ``x`` to its ``y`` counterpart, and
-    therefore does not require normally distributed data. Second, the formula
+    which equals :math:`U_1 / (n_x n_y)`, where :math:`U_1` is the
+    Mann-Whitney U statistic of ``x``, so no pairwise comparison matrix is
+    built. The formula does not require normally distributed data, and it
     takes ties into account and therefore works with ordinal data.
 
     When tail is ``'less'``, the CLES is then set to :math:`1 - \\text{CL}`,

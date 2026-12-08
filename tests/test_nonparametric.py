@@ -90,7 +90,7 @@ def test_mwu():
     for alt in ("two-sided", "greater", "less"):
         expected = 1 - expected_greater if alt == "less" else expected_greater
         res = mwu(x_ties, y_ties, alternative=alt)
-        assert np.isclose(res.at["MWU", "CLES"], expected, atol=1e-15)
+        assert np.isclose(res.at["MWU", "CLES"], expected, rtol=0, atol=1e-15)
     # All-tied samples
     assert mwu([2, 2, 2], [2, 2], alternative="two-sided").at["MWU", "CLES"] == 0.5
     assert mwu([2, 2, 2], [2, 2], alternative="less").at["MWU", "CLES"] == 0.5
