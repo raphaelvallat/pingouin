@@ -15,17 +15,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy-to-gh-pages:
+  build:
     # Only deploy main, including when the workflow is started manually from another branch
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment:
-      name: documentation-github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     permissions:
       contents: read
-      pages: write
-      id-token: write
     env:
       FORCE_COLOR: true
       UV_SYSTEM_PYTHON: 1
@@ -54,6 +49,41 @@ jobs:
       uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa  # v3.0.1
       with:
         path: 'docs/build/html'
+
+  # Deploying from a separate job gives the artifact list time to catch up with the upload, and
+  # "Re-run failed jobs" then reruns only this job, which finds the single artifact from the build.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: documentation-github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+    # The artifact list can lag behind the upload, from a few hundred milliseconds to several
+    # seconds (actions/deploy-pages#451, #458). deploy-pages then finds no "github-pages" artifact
+    # and fails before creating a deployment, so retry once after a pause. An empty page_url means
+    # no deployment was created; other failures (timeouts, failed deployments) are not retried.
+    # When the retry succeeds, the run is green but keeps the first attempt's error annotations,
+    # including "Please re-run the deployment": these are expected and need no action.
     - id: deployment
       name: Deploy to GitHub Pages
+      continue-on-error: true
       uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e  # v4.0.5
+    - name: Wait for the artifact to be listed
+      if: steps.deployment.outcome == 'failure' && steps.deployment.outputs.page_url == ''
+      run: sleep 30
+    - id: deployment-retry
+      name: Retry the deployment to GitHub Pages
+      if: steps.deployment.outcome == 'failure' && steps.deployment.outputs.page_url == ''
+      uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e  # v4.0.5
+    # continue-on-error keeps the job green when the first attempt fails, so fail it explicitly
+    # when that failure was not retried
+    - name: Fail if the deployment failed and was not retried
+      if: steps.deployment.outcome == 'failure' && steps.deployment.outputs.page_url != ''
+      run: |
+        echo "::error::Deployment to GitHub Pages failed after it was created; see the 'Deploy to GitHub Pages' step"
+        exit 1
