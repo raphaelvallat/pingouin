@@ -144,8 +144,8 @@ def plot_blandaltman(
     # Get names before converting to NumPy array
     xname = x.name if isinstance(x, pd.Series) else "x"
     yname = y.name if isinstance(y, pd.Series) else "y"
-    x = np.asarray(x)
-    y = np.asarray(y)
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
     if x.ndim != 1 or y.ndim != 1:
         raise ValueError("x and y must be one-dimensional.")
     if x.size != y.size:

@@ -61,3 +61,12 @@ def test_tost():
     # The options are restored after the test by the autouse fixture in conftest.py
     options["round.column.p_val"] = 1
     assert tost(a, b, bound=10).at["TOST", "pval"] == pval
+
+
+def test_tost_paired_unsigned_input():
+    """Paired differences of unsigned integers must not wrap around (GH-580)."""
+    x = np.array([2, 3, 4, 5, 6, 7, 8, 9])
+    y = np.array([3, 3, 5, 6, 5, 8, 9, 9])
+    result = tost(x.astype(np.uint8), y.astype(np.uint8), bound=4, paired=True)
+    reference = tost(x.astype(np.float64), y.astype(np.float64), bound=4, paired=True)
+    np.testing.assert_allclose(result.to_numpy(), reference.to_numpy())

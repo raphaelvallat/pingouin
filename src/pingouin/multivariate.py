@@ -204,7 +204,7 @@ def multivariate_ttest(X, Y=None, paired=False):
     """
     from scipy.stats import f
 
-    x = np.asarray(X)
+    x = np.asarray(X, dtype=float)
     if x.ndim != 2:
         raise ValueError("X must be of shape (n_samples, n_features).")
 
@@ -214,7 +214,7 @@ def multivariate_ttest(X, Y=None, paired=False):
         x = x[~np.isnan(x).any(axis=1)]
     else:
         nx, kx = x.shape
-        y = np.asarray(Y)
+        y = np.asarray(Y, dtype=float)
         if y.ndim not in [1, 2]:
             raise ValueError("Y must be 1D or 2D.")
         # One sample with specified null (1D), or two-sample (2D)

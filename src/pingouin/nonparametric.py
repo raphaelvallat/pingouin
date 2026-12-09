@@ -434,9 +434,9 @@ def wilcoxon(x, y=None, alternative="two-sided", **kwargs):
               W_val alternative     p_val       RBC      CLES
     Wilcoxon   20.5        less  0.144043  0.378788  0.604167
     """
-    x = np.asarray(x)
+    x = np.asarray(x, dtype=float)
     if y is not None:
-        y = np.asarray(y)
+        y = np.asarray(y, dtype=float)
         x, y = remove_na(x, y, paired=True)  # Remove NA
     else:
         x = x[~np.isnan(x)]

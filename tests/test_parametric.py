@@ -234,6 +234,15 @@ def test_ttest():
     assert_array_equal(np.round(tt.loc["T_test", "CI95"], 2), [-np.inf, -1.26])
 
 
+def test_ttest_paired_unsigned_input():
+    """Paired differences of unsigned integers must not wrap around (GH-580)."""
+    x = np.array([120, 135, 150, 101, 160, 142, 128, 110])
+    y = np.array([131, 140, 149, 115, 171, 150, 140, 118])
+    result = ttest(x.astype(np.uint8), y.astype(np.uint8), paired=True)
+    reference = ttest(x.astype(np.float64), y.astype(np.float64), paired=True)
+    pd.testing.assert_frame_equal(result, reference)
+
+
 def test_anova(df_pain):
     """Test function anova.
     Compare results to JASP.
