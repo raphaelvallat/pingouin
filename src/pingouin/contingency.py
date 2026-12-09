@@ -58,6 +58,12 @@ def chi2_independence(data, x, y, correction=True):
           computed with Cohen's :math:`w = \\sqrt{\\chi^2 / n}`, not
           Cramer's V. The two differ when both dimensions of the table
           exceed 2, so power cannot be reproduced from ``'cramer'`` then.
+          On 2x2 tables with ``correction=True``, the power is computed
+          from the statistic of the uncorrected table (Yates' correction
+          applies to the reported ``'chi2'`` and ``'pval'`` only), while
+          ``'cramer'`` uses the corrected statistic. When the statistic
+          is not finite, the power is 1 if chi2 is infinite and NaN
+          otherwise.
 
     Notes
     -----
@@ -211,8 +217,15 @@ def chi2_independence(data, x, y, correction=True):
                     lambda_=lambda_,
                 )[0]
                 w = np.sqrt(chi2_raw / n)
+                if not np.isfinite(w) and np.isfinite(chi2):
+                    # A zero cell makes the uncorrected statistic non-finite
+                    # for lambda < 0, while the Yates-corrected statistic is
+                    # finite: fall back to the corrected effect size so the
+                    # power stays finite and consistent with the reported
+                    # chi2 and p-value.
+                    w = np.sqrt(chi2 / n)
             else:
-                w = cramer
+                w = np.sqrt(chi2 / n)
             # The statistics with lambda < 0 are undefined when an observed
             # cell is zero, which gives a non-finite chi2: the power is then
             # 1 when chi2 is infinite, and NaN otherwise.
