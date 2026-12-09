@@ -194,14 +194,13 @@ def mwu(x, y, alternative="two-sided", **kwargs):
 
     The common language effect size is the proportion of pairs where ``x`` is
     higher than ``y``. It was first introduced by McGraw and Wong (1992) [3]_.
-    Pingouin uses a brute-force version of the formula given by Vargha and
-    Delaney 2000 [4]_:
+    Pingouin uses the formula given by Vargha and Delaney 2000 [4]_:
 
     .. math:: \\text{CL} = P(X > Y) + .5 \\times P(X = Y)
 
-    The advantage is of this method are twofold. First, the brute-force
-    approach pairs each observation of ``x`` to its ``y`` counterpart, and
-    therefore does not require normally distributed data. Second, the formula
+    which equals :math:`U_1 / (n_x n_y)`, where :math:`U_1` is the
+    Mann-Whitney U statistic of ``x``, so no pairwise comparison matrix is
+    built. The formula does not require normally distributed data, and it
     takes ties into account and therefore works with ordinal data.
 
     When tail is ``'less'``, the CLES is then set to :math:`1 - \\text{CL}`,
@@ -283,16 +282,17 @@ def mwu(x, y, alternative="two-sided", **kwargs):
     # Effect size 1: Common Language Effect Size
     # CLES is tail-specific and calculated according to the formula given in
     # Vargha and Delaney 2000 which works with ordinal data.
-    diff = x[:, None] - y
-    # cles = max((diff < 0).sum(), (diff > 0).sum()) / diff.size
-    # Tail = 'greater', with ties set to 0.5
-    # Note that tail = 'two-sided' gives same output as tail = 'greater'
-    cles = np.where(diff == 0, 0.5, diff > 0).mean()
+    # SciPy's U1 = sum(x > y) + 0.5 * sum(x == y) for all alternatives, so
+    # U1 / (nx * ny) equals the pairwise Vargha-Delaney CLES without allocating
+    # an (nx, ny) difference matrix.
+    # Note that alternative = 'two-sided' gives same output as alternative = 'greater'.
+    n_pairs = x.size * y.size
+    cles = uval_x / n_pairs
     cles = 1 - cles if alternative == "less" else cles
 
     # Effect size 2: rank biserial correlation (Wendt 1972)
-    uval_y = x.shape[0] * y.shape[0] - uval_x
-    rbc = 1 - (2 * uval_y) / diff.size  # diff.size = x.size * y.size
+    uval_y = n_pairs - uval_x
+    rbc = 1 - (2 * uval_y) / n_pairs
 
     # Fill output DataFrame
     stats = pd.DataFrame(

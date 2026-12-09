@@ -118,6 +118,29 @@ def test_chi2_independence():
     assert round(stats.at[0, "cramer"], 3) == 0.519
     assert np.isclose(stats.at[0, "power"], 1.0)
 
+    # 3 x 3 contingency table (min(r, c) > 2, so Cohen's w != Cramer's V)
+    rows = (
+        [(0, 0)] * 12
+        + [(0, 1)] * 6
+        + [(0, 2)] * 6
+        + [(1, 0)] * 6
+        + [(1, 1)] * 12
+        + [(1, 2)] * 6
+        + [(2, 0)] * 6
+        + [(2, 1)] * 6
+        + [(2, 2)] * 12
+    )
+    df_3x3 = pd.DataFrame(rows, columns=["x", "y"])
+    _, _, stats = pg.chi2_independence(df_3x3, "x", "y")
+    # R: chisq.test(matrix(c(12, 6, 6, 6, 12, 6, 6, 6, 12), 3))$statistic = 9, and
+    # power = 1 - pchisq(qchisq(.95, 4), 4, ncp = 72 * w^2) with w = cramer * sqrt(2)
+    assert np.isclose(stats.at[0, "chi2"], 9.0)
+    assert stats.at[0, "dof"] == 4
+    expected_cramer = [0.25, 0.247252, 0.242676, 0.240012, 0.237977, 0.235702]
+    expected_power = [0.663486, 0.652414, 0.633722, 0.622712, 0.614243, 0.604725]
+    assert np.allclose(stats["cramer"], expected_cramer)
+    assert np.allclose(stats["power"], expected_power)
+
 
 def test_chi2_independence_power():
     """Test function chi2_independence: power calculation (issue #575)."""

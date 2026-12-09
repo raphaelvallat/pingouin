@@ -105,8 +105,12 @@ def bayesfactor_ttest(t, nx, ny=None, paired=False, alternative="two-sided", r=0
 
     # Check T-value
     _check_real(t, "t")
-    if not np.isfinite(t):
+    if np.isnan(t):
         return np.nan
+    if np.isinf(t):
+        # The integrand ratio grows without bound with |t|: a zero-variance difference is
+        # infinite evidence against the null
+        return np.inf
 
     # Function to be integrated
     def fun(g, t, n, r, df):

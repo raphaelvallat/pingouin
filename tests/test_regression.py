@@ -296,6 +296,65 @@ def test_linear_regression():
     for key in ["coef", "se", "T", "pval", "CI2.5", "CI97.5"]:
         assert_allclose(lm[key], ref[key])
 
+    # Weighted regression with remove_na=True: the fixture has NaNs in X, M and Y; the weights
+    # are complete here, and a NaN weight is added below
+    lm_w_na = linear_regression(
+        df_nan[["X", "M"]], df_nan["Y"], weights=df_nan["W2"], remove_na=True
+    )
+    df_w_complete = df_nan.dropna(subset=["X", "M", "Y", "W2"])
+    assert_frame_equal(
+        lm_w_na,
+        linear_regression(
+            df_w_complete[["X", "M"]], df_w_complete["Y"], weights=df_w_complete["W2"]
+        ),
+    )
+    w_nan = df_nan["W2"].copy()
+    w_nan.iloc[5] = np.nan
+    lm_w_na2 = linear_regression(df_nan[["X", "M"]], df_nan["Y"], weights=w_nan, remove_na=True)
+    df_w_complete2 = df_nan.assign(W2_nan=w_nan).dropna(subset=["X", "M", "Y", "W2_nan"])
+    assert_frame_equal(
+        lm_w_na2,
+        linear_regression(
+            df_w_complete2[["X", "M"]], df_w_complete2["Y"], weights=df_w_complete2["W2_nan"]
+        ),
+    )
+    # A NaN weight on a row that also has a NaN in X/y is dropped once, with the row
+    w_nan_overlap = df_nan["W2"].copy()
+    w_nan_overlap[df_nan[["X", "M", "Y"]].isna().any(axis=1)] = np.nan
+    assert_frame_equal(
+        linear_regression(df_nan[["X", "M"]], df_nan["Y"], weights=w_nan_overlap, remove_na=True),
+        lm_w_na,
+    )
+    # Weights must cover every row, even with remove_na=True: a vector that happens to be as
+    # long as the complete rows would otherwise be paired with the wrong ones
+    with pytest.raises(ValueError, match="weights must be of shape n_samples"):
+        linear_regression(
+            df_nan[["X", "M"]], df_nan["Y"], weights=df_w_complete["W2"], remove_na=True
+        )
+    with pytest.raises(ValueError, match="weights must be of shape n_samples"):
+        linear_regression(
+            df_nan[["X", "M"]], df_nan["Y"], weights=df_nan["W2"].iloc[:-1], remove_na=True
+        )
+    # Infinite weights are rejected, with or without remove_na
+    w_inf = df["W2"].astype(float)
+    w_inf.iloc[3] = np.inf
+    for rm in [False, True]:
+        with pytest.raises(ValueError, match="Infinite weights"):
+            linear_regression(df[["M"]], df["Y"], weights=w_inf, remove_na=rm)
+    # Fewer than three nonzero weights leave nothing to estimate
+    w_two = np.zeros(df.shape[0])
+    w_two[:2] = 1
+    for w_few in [w_two, np.zeros(df.shape[0])]:
+        with pytest.raises(ValueError, match="nonzero weight"):
+            linear_regression(df[["M"]], df["Y"], weights=w_few)
+    # remove_na only drops NaN, so Inf is reported without suggesting remove_na
+    y_inf = df["Y"].astype(float)
+    y_inf.iloc[2] = np.inf
+    with pytest.raises(ValueError, match="only removes NaN"):
+        linear_regression(df[["M"]], y_inf, remove_na=True)
+    with pytest.raises(ValueError, match="use remove_na=True"):
+        linear_regression(df[["M"]], y_inf)
+
     with pytest.raises(ValueError):
         linear_regression(df[["X"]], df["Y"], weights=df["W1"], relimp=True)
     with pytest.raises(ValueError, match=r"'alpha' must be between 0 and 1\."):
