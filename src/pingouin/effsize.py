@@ -786,8 +786,8 @@ def compute_effsize(x, y, paired=False, eftype="cohen"):
     # Check arguments
     _check_eftype(eftype)
 
-    x = np.asarray(x)
-    y = np.asarray(y)
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
 
     if x.size != y.size and paired:
         warnings.warn("x and y have unequal sizes. Switching to paired == False.", stacklevel=2)
