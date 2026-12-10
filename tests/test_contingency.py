@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -138,6 +140,59 @@ def test_chi2_independence():
     expected_power = [0.663486, 0.652414, 0.633722, 0.622712, 0.614243, 0.604725]
     assert np.allclose(stats["cramer"], expected_cramer)
     assert np.allclose(stats["power"], expected_power)
+
+
+def test_chi2_independence_power():
+    """Test function chi2_independence: power calculation (issue #575)."""
+    # On 2 x 2 tables, Yates' correction applies to the chi2 statistic and the
+    # p-value only: the power is computed from Cohen's w of the observed
+    # proportions, i.e. from the statistic of the uncorrected table.
+    rows = [(0, 0)] * 10 + [(0, 1)] * 2 + [(1, 0)] * 3 + [(1, 1)] * 9
+    df = pd.DataFrame(rows, columns=["x", "y"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        _, _, stats = pg.chi2_independence(df, "x", "y")  # correction=True
+        _, _, stats_nc = pg.chi2_independence(df, "x", "y", correction=False)
+    assert round(stats.at[0, "chi2"], 3) == 6.042  # Corrected statistic
+    assert round(stats_nc.at[0, "chi2"], 3) == 8.224  # Uncorrected statistic
+    assert np.isclose(stats.at[0, "power"], stats_nc.at[0, "power"])
+    assert round(stats.at[0, "power"], 3) == 0.818
+
+    # When an observed cell is zero, the statistics with lambda < 0 are
+    # non-finite: the power is 1 when chi2 is infinite, and NaN otherwise.
+    rows = (
+        [(0, 0)] * 12
+        + [(0, 1)] * 6
+        + [(0, 2)] * 3
+        + [(1, 1)] * 12
+        + [(1, 2)] * 6
+        + [(2, 0)] * 6
+        + [(2, 2)] * 12
+    )
+    df = pd.DataFrame(rows, columns=["x", "y"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        _, _, stats = pg.chi2_independence(df, "x", "y")
+    stats = stats.set_index("test")
+    assert stats.at["mod-log-likelihood", "chi2"] == np.inf
+    assert stats.at["mod-log-likelihood", "power"] == 1.0
+    assert np.isnan(stats.at["freeman-tukey", "power"])
+    assert np.isnan(stats.at["neyman", "power"])
+
+    # On a 2 x 2 table with a zero cell, the uncorrected statistic is
+    # non-finite for lambda < 0, but the Yates-corrected statistic is finite
+    # and not significant: the power then falls back to the corrected effect
+    # size, so it stays finite instead of 1.0 or NaN.
+    rows = [(0, 1)] * 4 + [(1, 0)] * 4 + [(1, 1)] * 4  # table [[0, 4], [4, 4]]
+    df = pd.DataFrame(rows, columns=["x", "y"])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        _, _, stats = pg.chi2_independence(df, "x", "y")  # correction=True
+    stats = stats.set_index("test")
+    assert np.isfinite(stats["power"]).all()
+    assert round(stats.at["freeman-tukey", "power"], 3) == 0.219
+    assert round(stats.at["mod-log-likelihood", "power"], 3) == 0.235
+    assert round(stats.at["neyman", "power"], 3) == 0.286
 
 
 def test_chi2_mcnemar():
