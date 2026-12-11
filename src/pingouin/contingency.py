@@ -4,19 +4,149 @@ import warnings
 
 import numpy as np
 import pandas as pd
-from scipy.stats import binom, power_divergence
+from scipy.stats import binom, chisquare, power_divergence
 from scipy.stats import chi2 as sp_chi2
 from scipy.stats.contingency import expected_freq
 
 from .power import power_chi2
 from .utils import _postprocess_dataframe, _register_dataframe_method
 
-__all__ = ["chi2_independence", "chi2_mcnemar", "dichotomous_crosstab"]
+__all__ = ["chi2_gof", "chi2_independence", "chi2_mcnemar", "dichotomous_crosstab"]
 
 
 ###############################################################################
 # CHI-SQUARED TESTS
 ###############################################################################
+
+
+def chi2_gof(observed, expected=None, *, ddof=0):
+    """
+    Pearson's chi-square goodness-of-fit test for categorical counts.
+
+    Parameters
+    ----------
+    observed : array_like
+        One-dimensional observed counts, in category order. Counts must be
+        finite and nonnegative, with a positive total and at least two
+        categories.
+    expected : array_like, optional
+        One-dimensional expected counts, in the same category order as
+        ``observed``. Counts must be finite and strictly positive, with the
+        same total as the observed counts (up to floating-point tolerance).
+        If omitted, all categories are assumed equally likely. To use
+        hypothesized probabilities, multiply them by the total observed count.
+        Masked entries are rejected in either input.
+    ddof : int, optional
+        Nonnegative adjustment to the degrees of freedom. The default is
+        zero. The resulting degrees of freedom, ``len(observed) - 1 - ddof``,
+        must be positive.
+
+    Returns
+    -------
+    stats : :py:class:`pandas.DataFrame`
+        A one-row DataFrame with ``'chi2'`` (test statistic), ``'dof'``
+        (degrees of freedom), and ``'pval'`` (p-value).
+
+    See Also
+    --------
+    chi2_independence : Chi-square test of independence in a contingency table.
+    chi2_mcnemar : McNemar's test for paired binary observations.
+
+    Notes
+    -----
+    The null hypothesis is that independent observations come from a
+    categorical distribution with specified probabilities. For example, if
+    the null probabilities are 0.5, 0.3 and 0.2 and there are 50 observations,
+    the expected counts are 25, 15 and 10.
+
+    For :math:`k` categories, Pearson's statistic is
+
+    .. math::
+
+        X^2 = \\sum_{i=1}^{k} \\frac{(O_i - E_i)^2}{E_i},
+
+    where :math:`O_i` and :math:`E_i` are the observed and expected counts in
+    category :math:`i`. The p-value is the upper-tail probability of a
+    chi-square distribution with ``k - 1 - ddof`` degrees of freedom. This
+    function wraps :py:func:`scipy.stats.chisquare` for one sample.
+
+    The chi-square approximation can be unreliable with sparse counts. A
+    warning is issued if any expected count is below five. If parameters
+    were estimated from the data, the appropriate degrees of freedom depend
+    on how they were fitted. If the usual chi-square approximation applies
+    after efficient maximum likelihood estimation, set ``ddof`` to the number
+    of fitted parameters. Do not use this test for paired or repeated
+    observations.
+
+    Examples
+    --------
+    Test whether four categories are equally likely.
+
+    >>> import pingouin as pg
+    >>> pg.chi2_gof([18, 22, 20, 20]).round(3)
+       chi2  dof  pval
+    0   0.4    3  0.94
+
+    Test a hypothesized 5:3:2 ratio among 50 observations.
+
+    >>> pg.chi2_gof([28, 17, 5], expected=[25, 15, 10]).round(3)
+        chi2  dof   pval
+    0  3.127    2  0.209
+    """
+    if np.ma.is_masked(observed):
+        raise ValueError("observed counts must not contain masked entries.")
+    observed = np.asarray(observed)
+    if observed.ndim != 1 or observed.size < 2:
+        raise ValueError("observed must be one-dimensional with at least two counts.")
+    if observed.dtype.kind not in "iuf":
+        raise ValueError("observed counts must be finite real numbers.")
+    # Keep the double-precision tolerance and allow for rounding before conversion.
+    rtol = np.sqrt(np.finfo(float).eps)
+    if observed.dtype.kind == "f":
+        rtol = max(rtol, 2 * float(np.finfo(observed.dtype).eps))
+    with np.errstate(over="ignore"):
+        observed = observed.astype(float)
+        total = observed.sum()
+    if not np.isfinite(total) or total <= 0 or (observed < 0).any():
+        raise ValueError("observed counts must be nonnegative with a finite positive total.")
+
+    if expected is None:
+        expected = np.full(observed.size, total / observed.size)
+    else:
+        if np.ma.is_masked(expected):
+            raise ValueError("expected counts must not contain masked entries.")
+        expected = np.asarray(expected)
+        if expected.shape != observed.shape:
+            raise ValueError("expected must have the same shape as observed.")
+        if expected.dtype.kind not in "iuf":
+            raise ValueError("expected counts must be finite real numbers.")
+        if expected.dtype.kind == "f":
+            rtol = max(rtol, 2 * float(np.finfo(expected.dtype).eps))
+        with np.errstate(over="ignore"):
+            expected = expected.astype(float)
+    if (expected <= 0).any():
+        raise ValueError("expected counts must be strictly positive.")
+    with np.errstate(over="ignore"):
+        expected_total = expected.sum()
+    if not np.isfinite(expected_total):
+        raise ValueError("expected counts must have a finite total.")
+    if abs(total - expected_total) > rtol * min(total, expected_total):
+        raise ValueError("observed and expected counts must have the same total.")
+
+    if (
+        isinstance(ddof, (bool, np.bool_))
+        or not isinstance(ddof, numbers.Integral)
+        or not 0 <= ddof < observed.size - 1
+    ):
+        raise ValueError("ddof must be a nonnegative integer leaving positive degrees of freedom.")
+    ddof = int(ddof)
+
+    chi2, pval = chisquare(observed, expected, ddof=ddof, sum_check=False)
+    if (expected < 5).any():
+        warnings.warn("Low count: some expected counts are less than 5.", UserWarning, stacklevel=2)
+
+    dof = observed.size - 1 - ddof
+    return _postprocess_dataframe(pd.DataFrame({"chi2": [chi2], "dof": [dof], "pval": [pval]}))
 
 
 @_register_dataframe_method
