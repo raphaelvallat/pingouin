@@ -83,7 +83,8 @@ def multivariate_normality(X, alpha=0.05):
 
     # Squared-Mahalanobis distances
     Dj = np.diag(np.linalg.multi_dot([difT, S_inv, difT.T]))
-    Y = np.linalg.multi_dot([X, S_inv, X.T])
+    # Centering avoids cancellation in pairwise distances when the data have a large offset.
+    Y = np.linalg.multi_dot([difT, S_inv, difT.T])
     Y_diag = np.diag(Y)
     Djk = -2 * Y.T + Y_diag + Y_diag[..., None]
 
