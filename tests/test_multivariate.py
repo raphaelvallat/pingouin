@@ -188,7 +188,7 @@ def test_multivariate_normality_numerical_stability():
     assert np.isfinite(pval)
 
 
-@pytest.mark.parametrize("offset", [-(10**8), 10**8])
+@pytest.mark.parametrize("offset", [0, -(10**8), 10**8])
 def test_multivariate_normality_translation_invariance(offset):
     x = np.array([[-2, 2], [-1, 0], [0, 2], [1, 1], [2, 4], [-1, 3], [2, 1], [-1, 3]])
     result = multivariate_normality(x + offset)

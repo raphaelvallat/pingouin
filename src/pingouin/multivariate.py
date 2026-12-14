@@ -81,12 +81,10 @@ def multivariate_normality(X, alpha=0.05):
     S_inv = np.linalg.pinv(S, hermitian=True)
     difT = X - X.mean(0)
 
-    # Squared-Mahalanobis distances
-    Dj = np.diag(np.linalg.multi_dot([difT, S_inv, difT.T]))
-    # Centering avoids cancellation in pairwise distances when the data have a large offset.
+    # Squared-Mahalanobis distances from a centered Gram matrix to avoid cancellation.
     Y = np.linalg.multi_dot([difT, S_inv, difT.T])
-    Y_diag = np.diag(Y)
-    Djk = -2 * Y.T + Y_diag + Y_diag[..., None]
+    Dj = np.diag(Y)
+    Djk = -2 * Y.T + Dj + Dj[..., None]
 
     # Smoothing parameter
     b = 1 / (np.sqrt(2)) * ((2 * p + 1) / 4) ** (1 / (p + 4)) * (n ** (1 / (p + 4)))
