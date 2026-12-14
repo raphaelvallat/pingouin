@@ -67,6 +67,38 @@ def test_multivariate_normality():
         multivariate_normality(Z[:, :1])
 
 
+@pytest.mark.parametrize(
+    ("design", "expected"),
+    [
+        ("one", [18.764397905759162, 8.041884816753927, 2, 6, 0.02005552922770878]),
+        ("null", [5.057591623036649, 2.167539267015707, 2, 6, 0.195664666898185]),
+        ("paired", [19.96039603960396, 8.554455445544555, 2, 6, 0.0175031138371146]),
+        ("independent", [14.036553524804182, 6.51697127937337, 2, 13, 0.0109552467830163]),
+    ],
+)
+def test_multivariate_ttest_scale_invariance(design, expected):
+    # Independent reference: rational two-dimensional quadratic and R's F tail.
+    x = np.array([[-2, 2], [-1, 0], [0, 2], [1, 1], [2, 4], [-1, 3], [2, 1], [-1, 3]])
+    y = np.array([[1, -1], [0, 0], [0, 1], [-1, 0], [1, 1], [0, -1], [-2, 0], [1, 0]])
+    if design == "one":
+        y = None
+    elif design == "null":
+        y = np.array([0.25, 1.0])
+    for scale in ([1, 1], [1e8, 1]):
+        stats = multivariate_ttest(
+            x * scale, None if y is None else y * scale, paired=design == "paired"
+        )
+        assert stats.columns.tolist() == ["T2", "F", "df1", "df2", "pval"]
+        np.testing.assert_allclose(stats.loc["hotelling"], expected, rtol=0, atol=1e-10)
+
+
+def test_multivariate_ttest_scaled_constant():
+    x = np.column_stack([[-2, -1, 0, 1, 2, -1, 2, -1], np.full(8, 1e-8)])
+    stats = multivariate_ttest(x * [1e8, 1])
+    assert stats.at["hotelling", "T2"] == pytest.approx(0, abs=1e-12)
+    assert stats.at["hotelling", "pval"] == pytest.approx(1)
+
+
 def test_multivariate_ttest():
     """Test function multivariate_ttest.
     Tested against the R package Hotelling and real-statistics.com.

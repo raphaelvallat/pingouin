@@ -160,7 +160,9 @@ def multivariate_ttest(X, Y=None, paired=False):
     Notes
     -----
     The Hotelling 's T-squared test [1]_ is the multivariate counterpart of
-    the T-test.
+    the T-test. The classical F reference assumes a nonsingular covariance
+    matrix and positive denominator degrees of freedom. For independent
+    samples it also assumes equal population covariance matrices.
 
     Rows with missing values are automatically removed using the
     :py:func:`remove_na` function.
@@ -233,24 +235,52 @@ def multivariate_ttest(X, Y=None, paired=False):
 
     if y.ndim == 1 or paired is True:
         n = nx
+        x_mean = x.mean(0)
         if y.ndim == 1:
             # One sample test
             cov = np.cov(x, rowvar=False)
-            diff = x.mean(0) - y
+            diff = x_mean - y
         else:
             # Paired two sample
-            cov = np.cov(x - y, rowvar=False)
-            diff = x.mean(0) - y.mean(0)
-        inv_cov = np.linalg.pinv(cov, hermitian=True)
-        t2 = (diff @ inv_cov) @ diff * n
+            differences = x - y
+            cov = np.cov(differences, rowvar=False)
+            diff = x_mean - y.mean(0)
+        weight = n
     else:
         n = nx + ny - 1
         x_cov = np.cov(x, rowvar=False)
         y_cov = np.cov(y, rowvar=False)
         pooled_cov = ((nx - 1) * x_cov + (ny - 1) * y_cov) / (n - 1)
-        inv_cov = np.linalg.pinv((1 / nx + 1 / ny) * pooled_cov, hermitian=True)
-        diff = x.mean(0) - y.mean(0)
-        t2 = (diff @ inv_cov) @ diff
+        mean_factor = 1 / nx + 1 / ny
+        cov = mean_factor * pooled_cov
+        x_mean, y_mean = x.mean(0), y.mean(0)
+        diff = x_mean - y_mean
+        weight = 1
+
+    t2 = None
+    if n > k > 1 and (y.ndim == 2 or y.size == k):
+        if y.ndim == 1:
+            location = np.abs(x_mean)
+        elif paired is True:
+            location = np.abs(differences.mean(0))
+        else:
+            location = np.maximum(np.abs(x_mean), np.abs(y_mean)) * np.sqrt(mean_factor)
+
+        # Centering roundoff can give a constant column a nonzero variance.
+        scale = np.sqrt(cov.diagonal())
+        margin = np.sqrt(k * np.finfo(scale.dtype).eps)
+        if np.all(np.isfinite(scale) & (scale > margin * location)):
+            # Evaluate the quadratic in common units when the spectrum is resolved.
+            balanced_cov = (cov / scale[:, None]) / scale
+            eigvals, eigvecs = np.linalg.eigh(balanced_cov)
+            if eigvals[0] > margin * eigvals[-1]:
+                coordinates = eigvecs.T @ (diff / scale)
+                t2 = weight * np.sum((coordinates / np.sqrt(eigvals)) ** 2)
+
+    if t2 is None:
+        # Keep the original pseudoinverse when the balanced system is not well resolved.
+        inv_cov = np.linalg.pinv(cov, hermitian=True)
+        t2 = (diff @ inv_cov) @ diff * weight
 
     # F-value, degrees of freedom and p-value
     fval = t2 * (n - k) / (k * (n - 1))
