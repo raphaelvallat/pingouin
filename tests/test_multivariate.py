@@ -115,6 +115,21 @@ def test_multivariate_ttest_scaled_constant(design):
     assert stats.at["hotelling", "pval"] == pytest.approx(1)
 
 
+def test_multivariate_ttest_preserves_fallback_after_integer_rounding():
+    # The integer columns are exactly dependent. Converting to float64 rounds
+    # the odd values above 2**53, giving the balanced calculation a false direction.
+    u = np.arange(8, dtype=np.int64)
+    x = np.column_stack([2**53 + u, 2 * u])
+    null = np.array([2**53, 4], dtype=np.int64)
+
+    delta = x.mean(0) - null
+    cov_inv = np.linalg.pinv(np.cov(x, rowvar=False), hermitian=True)
+    expected = len(x) * ((delta @ cov_inv) @ delta)
+    result = multivariate_ttest(x, null)
+
+    assert result.at["hotelling", "T2"] == pytest.approx(expected)
+
+
 def test_multivariate_ttest():
     """Test function multivariate_ttest.
     Tested against the R package Hotelling and real-statistics.com.
