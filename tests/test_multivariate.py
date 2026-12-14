@@ -84,17 +84,33 @@ def test_multivariate_ttest_scale_invariance(design, expected):
         y = None
     elif design == "null":
         y = np.array([0.25, 1.0])
-    for scale in ([1, 1], [1e8, 1]):
-        stats = multivariate_ttest(
-            x * scale, None if y is None else y * scale, paired=design == "paired"
-        )
+    for scale, offset in [
+        ([1, 1], [0, 0]),
+        ([1e8, 1], [0, 0]),
+        ([1e8, 1], [0, 1e8]),
+    ]:
+        if y is None:
+            target = offset if any(offset) else None
+        else:
+            target = y * scale + offset
+        stats = multivariate_ttest(x * scale + offset, target, paired=design == "paired")
         assert stats.columns.tolist() == ["T2", "F", "df1", "df2", "pval"]
         np.testing.assert_allclose(stats.loc["hotelling"], expected, rtol=0, atol=1e-10)
 
 
-def test_multivariate_ttest_scaled_constant():
+@pytest.mark.parametrize("design", ["one", "paired", "independent"])
+def test_multivariate_ttest_scaled_constant(design):
     x = np.column_stack([[-2, -1, 0, 1, 2, -1, 2, -1], np.full(8, 1e-8)])
-    stats = multivariate_ttest(x * [1e8, 1])
+    y = None
+    if design == "paired":
+        y = np.column_stack([[1, 0, 0, -1, 1, 0, -2, 1], np.arange(8) / 4])
+        x[:, 1] = y[:, 1] + 0.125
+    elif design == "independent":
+        y = np.column_stack([[1, 0, 0, -1, 1, 0, -2, 1], np.full(8, -1e-8)])
+    scale = [1e8, 1]
+    stats = multivariate_ttest(
+        x * scale, None if y is None else y * scale, paired=design == "paired"
+    )
     assert stats.at["hotelling", "T2"] == pytest.approx(0, abs=1e-12)
     assert stats.at["hotelling", "pval"] == pytest.approx(1)
 

@@ -125,6 +125,64 @@ def multivariate_normality(X, alpha=0.05):
     return HZResults(hz=hz, pval=pval, normal=normal)
 
 
+def _hotelling_scatter(sample):
+    # Subtract the anchor before the mean so constant columns center to exact zero.
+    residuals = np.subtract(sample, sample[0], dtype=np.float64)
+    mean = residuals.mean(0)
+    residuals -= mean
+    return residuals.T @ residuals, mean
+
+
+def _hotelling_t2_balanced(x, y, sample, paired):
+    """Evaluate the full-rank quadratic form, or defer to the historical calculation."""
+    nx, k = x.shape
+    margin = np.sqrt(k * np.finfo(np.float64).eps)
+    arrays = (x, y, sample) if paired else (x, y)
+    for values in arrays:
+        if values.dtype.kind not in "biuf" or values.dtype.itemsize > 8:
+            return None
+        if values.dtype.kind in "iu" and values.dtype.itemsize == 8:
+            if int(values.min()) < -(2**53) or int(values.max()) > 2**53:
+                # Only accept rounded columns whose spread resolves the conversion error.
+                converted = np.atleast_2d(values.astype(np.float64))
+                limit = float(np.iinfo(values.dtype).max + 1)
+                roundtrip = np.minimum(converted, np.nextafter(limit, -np.inf)).astype(values.dtype)
+                exact = np.all(roundtrip == values, axis=0)
+                spread = np.ptp(converted, axis=0)
+                if np.any(~exact & (spread <= margin * np.max(np.abs(converted), axis=0))):
+                    return None
+
+    scatter, mean = _hotelling_scatter(sample)
+    if y.ndim == 1:
+        cov = scatter / (nx - 1)
+        diff = np.subtract(x[0], y, dtype=np.float64) + mean
+        weight = nx
+    elif paired:
+        cov = scatter / (nx - 1)
+        # Keep the existing mean difference for input with integer subtraction.
+        if x.dtype.kind == y.dtype.kind == "f":
+            diff = sample[0] + mean
+        else:
+            diff = x.mean(0) - y.mean(0)
+        weight = nx
+    else:
+        ny = y.shape[0]
+        other_scatter, other_mean = _hotelling_scatter(y)
+        scatter += other_scatter
+        cov = (1 / nx + 1 / ny) * scatter / (nx + ny - 2)
+        diff = np.subtract(x[0], y[0], dtype=np.float64) + (mean - other_mean)
+        weight = 1
+
+    scale = np.sqrt(cov.diagonal())
+    if np.all(np.isfinite(scale) & (scale > 0)):
+        balanced_cov = (cov / scale[:, None]) / scale
+        eigvals, eigvecs = np.linalg.eigh(balanced_cov)
+        if eigvals[0] > margin * eigvals[-1]:
+            coordinates = eigvecs.T @ (diff / scale)
+            return weight * np.sum((coordinates / np.sqrt(eigvals)) ** 2)
+    return None
+
+
 def multivariate_ttest(X, Y=None, paired=False):
     """Hotelling T-squared test (= multivariate T-test)
 
@@ -233,52 +291,25 @@ def multivariate_ttest(X, Y=None, paired=False):
     if nx < 5:
         raise ValueError("At least five samples are required.")
 
-    if y.ndim == 1 or paired is True:
-        n = nx
-        x_mean = x.mean(0)
-        if y.ndim == 1:
-            # One sample test
-            cov = np.cov(x, rowvar=False)
-            diff = x_mean - y
-        else:
-            # Paired two sample
-            differences = x - y
-            cov = np.cov(differences, rowvar=False)
-            diff = x_mean - y.mean(0)
-        weight = n
-    else:
-        n = nx + ny - 1
-        x_cov = np.cov(x, rowvar=False)
-        y_cov = np.cov(y, rowvar=False)
-        pooled_cov = ((nx - 1) * x_cov + (ny - 1) * y_cov) / (n - 1)
-        mean_factor = 1 / nx + 1 / ny
-        cov = mean_factor * pooled_cov
-        x_mean, y_mean = x.mean(0), y.mean(0)
-        diff = x_mean - y_mean
-        weight = 1
+    paired_samples = y.ndim == 2 and paired is True
+    independent = y.ndim == 2 and not paired_samples
+    sample = x - y if paired_samples else x
+    n = nx + ny - 1 if independent else nx
 
     t2 = None
-    if n > k > 1 and (y.ndim == 2 or y.size == k):
-        if y.ndim == 1:
-            location = np.abs(x_mean)
-        elif paired is True:
-            location = np.abs(differences.mean(0))
-        else:
-            location = np.maximum(np.abs(x_mean), np.abs(y_mean)) * np.sqrt(mean_factor)
-
-        # Centering roundoff can give a constant column a nonzero variance.
-        scale = np.sqrt(cov.diagonal())
-        margin = np.sqrt(k * np.finfo(scale.dtype).eps)
-        if np.all(np.isfinite(scale) & (scale > margin * location)):
-            # Evaluate the quadratic in common units when the spectrum is resolved.
-            balanced_cov = (cov / scale[:, None]) / scale
-            eigvals, eigvecs = np.linalg.eigh(balanced_cov)
-            if eigvals[0] > margin * eigvals[-1]:
-                coordinates = eigvecs.T @ (diff / scale)
-                t2 = weight * np.sum((coordinates / np.sqrt(eigvals)) ** 2)
+    valid_y = (y.ndim == 1 and ny == k) or paired_samples or (independent and ny > 1)
+    if n > k > 1 and valid_y:
+        t2 = _hotelling_t2_balanced(x, y, sample, paired_samples)
 
     if t2 is None:
-        # Keep the original pseudoinverse when the balanced system is not well resolved.
+        # Preserve the original covariance and mean difference for the pseudoinverse.
+        cov = np.cov(sample, rowvar=False)
+        if independent:
+            y_cov = np.cov(y, rowvar=False)
+            pooled_cov = ((nx - 1) * cov + (ny - 1) * y_cov) / (n - 1)
+            cov = (1 / nx + 1 / ny) * pooled_cov
+        diff = x.mean(0) - (y if y.ndim == 1 else y.mean(0))
+        weight = 1 if independent else nx
         inv_cov = np.linalg.pinv(cov, hermitian=True)
         t2 = (diff @ inv_cov) @ diff * weight
 
