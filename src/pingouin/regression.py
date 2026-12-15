@@ -1543,19 +1543,19 @@ def vif(data):
         raise ValueError("`data` must have at least two numeric columns")
 
     # Remove rows with nan/inf values, print warning if any rows were discarded.
-    n_rows = X.shape[0]
+    n = X.shape[0]
     mask_finite = np.isfinite(X).all(axis=1)
     n_removed = np.sum(~mask_finite)
-    if (n_rows - n_removed) < 2:
+    if (n - n_removed) < 2:
         raise ValueError(
             f"`data` must have at least two rows without missing or infinite values, "
-            f"got {n_rows - n_removed} of {n_rows}."
+            f"got {n - n_removed} of {n}."
         )
     if n_removed > 0:
-        perc_removed = float(round(100 * n_removed / n_rows, 2))
+        perc_removed = float(round(100 * n_removed / n, 2))
         warnings.warn(
             f"{perc_removed}% of rows ({n_removed} of "
-            f"{n_rows}) were removed because of missing and/or infinite values.",
+            f"{n}) were removed because of missing and/or infinite values.",
             UserWarning,
             stacklevel=2,
         )
