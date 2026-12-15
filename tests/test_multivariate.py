@@ -10,7 +10,12 @@ from scipy.stats import multivariate_normal as mvn
 from sklearn import datasets
 
 from pingouin import read_dataset
-from pingouin.multivariate import box_m, multivariate_normality, multivariate_ttest
+from pingouin.multivariate import (
+    _hotelling_t2_balanced,
+    box_m,
+    multivariate_normality,
+    multivariate_ttest,
+)
 
 
 @pytest.mark.parametrize("dtype", [np.int16, np.int32, np.int64, np.uint32, np.float32])
@@ -65,6 +70,114 @@ def test_multivariate_normality():
         multivariate_normality(Z[:2])
     with pytest.raises(ValueError, match="at least two columns"):
         multivariate_normality(Z[:, :1])
+
+
+@pytest.mark.parametrize(
+    ("design", "expected"),
+    [
+        ("one", [18.764397905759162, 8.041884816753927, 2, 6, 0.02005552922770878]),
+        ("null", [5.057591623036649, 2.167539267015707, 2, 6, 0.195664666898185]),
+        ("paired", [19.96039603960396, 8.554455445544555, 2, 6, 0.0175031138371146]),
+        ("independent", [14.036553524804182, 6.51697127937337, 2, 13, 0.0109552467830163]),
+    ],
+)
+def test_multivariate_ttest_scale_invariance(design, expected):
+    # Independent reference: rational two-dimensional quadratic and R's F tail.
+    x = np.array([[-2, 2], [-1, 0], [0, 2], [1, 1], [2, 4], [-1, 3], [2, 1], [-1, 3]])
+    y = np.array([[1, -1], [0, 0], [0, 1], [-1, 0], [1, 1], [0, -1], [-2, 0], [1, 0]])
+    if design == "one":
+        y = None
+    elif design == "null":
+        y = np.array([0.25, 1.0])
+    for scale, offset in [
+        ([1, 1], [0, 0]),
+        ([1e8, 1], [0, 0]),
+        ([1e8, 1], [0, 1e8]),
+    ]:
+        if y is None:
+            target = offset if any(offset) else None
+        else:
+            target = y * scale + offset
+        stats = multivariate_ttest(x * scale + offset, target, paired=design == "paired")
+        assert stats.columns.tolist() == ["T2", "F", "df1", "df2", "pval"]
+        np.testing.assert_allclose(stats.loc["hotelling"], expected, rtol=0, atol=1e-10)
+
+
+@pytest.mark.parametrize("design", ["one", "paired", "independent"])
+def test_multivariate_ttest_scaled_constant(design):
+    x = np.column_stack([[-2, -1, 0, 1, 2, -1, 2, -1], np.full(8, 1e-8)])
+    y = None
+    if design == "paired":
+        y = np.column_stack([[1, 0, 0, -1, 1, 0, -2, 1], np.arange(8) / 4])
+        x[:, 1] = y[:, 1] + 0.125
+    elif design == "independent":
+        y = np.column_stack([[1, 0, 0, -1, 1, 0, -2, 1], np.full(8, -1e-8)])
+    scale = [1e8, 1]
+    stats = multivariate_ttest(
+        x * scale, None if y is None else y * scale, paired=design == "paired"
+    )
+    assert stats.at["hotelling", "T2"] == pytest.approx(0, abs=1e-12)
+    assert stats.at["hotelling", "pval"] == pytest.approx(1)
+
+
+def test_multivariate_ttest_preserves_fallback_after_integer_rounding():
+    # The integer columns are exactly dependent. Converting to float64 rounds
+    # the odd values above 2**53, giving the balanced calculation a false direction.
+    u = np.arange(8, dtype=np.int64)
+    x = np.column_stack([2**53 + u, 2 * u])
+    null = np.array([2**53, 4], dtype=np.int64)
+
+    delta = x.mean(0) - null
+    cov_inv = np.linalg.pinv(np.cov(x, rowvar=False), hermitian=True)
+    expected = len(x) * ((delta @ cov_inv) @ delta)
+    result = multivariate_ttest(x, null)
+
+    assert result.at["hotelling", "T2"] == pytest.approx(expected)
+
+
+def test_hotelling_balanced_defers_complex_null():
+    x = np.array([[0, 0], [1, 1], [0, 1], [2, 1], [1, 2]], dtype=float)
+    null = np.array([0, 1j])
+    # The real-valued helper must defer rather than drop the imaginary component.
+    assert _hotelling_t2_balanced(x, null, x, paired=False) is None
+
+
+def test_multivariate_ttest_accepts_resolvable_integer_rounding():
+    u = np.array([-3, -2, -1, 0, 0, 1, 2, 3], dtype=np.int64)
+    x = np.column_stack([10**16 * u, [2, 2, 1, 3, 3, 1, 2, 2]])
+    x[0, 0] += 1
+    assert int(float(x[0, 0])) != int(x[0, 0])
+
+    stats = multivariate_ttest(x).loc["hotelling"]
+    # The columns have zero covariance. The first contributes less than 1e-32
+    # to T2, and the second gives 8 * 2**2 / (4 / 7) = 56.
+    assert stats["T2"] == pytest.approx(56, rel=1e-12)
+    assert stats["pval"] == pytest.approx(1 / 729, rel=1e-12)
+
+
+def test_multivariate_ttest_falls_back_for_dependent_columns():
+    u = np.tile([-1.0, 1.0], 4)
+    x = np.column_stack([u, 2 * u + 1])
+    stats = multivariate_ttest(x).loc["hotelling"]
+
+    # Both variances are positive. The original pseudoinverse of the rank-one
+    # covariance yields T2 = 7 * 2**2 / (1 + 2**2)**2.
+    assert stats["T2"] == pytest.approx(28 / 25)
+    # Preserve the historical output for singular input.
+    assert stats["pval"] == pytest.approx((25 / 29) ** 3)
+
+
+def test_multivariate_ttest_keeps_zero_denominator_degrees_of_freedom():
+    x = np.eye(5)
+    stats = multivariate_ttest(x, [1, -1, 0, 0, 0]).loc["hotelling"]
+
+    # The sample covariance has eigenvalue 1/4 on the zero-sum subspace.
+    # The projected mean difference has squared norm 2.
+    assert stats["T2"] == pytest.approx(40)
+    assert stats["F"] == 0
+    assert stats["df1"] == 5
+    assert stats["df2"] == 0
+    assert np.isnan(stats["pval"])
 
 
 def test_multivariate_ttest():
