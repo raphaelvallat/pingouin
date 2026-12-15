@@ -8,6 +8,7 @@ from scipy.stats import norm, t
 from .config import _no_rounding
 from .utils import (
     _check_confidence,
+    _contains_only_numbers,
     _postprocess_dataframe,
     _register_dataframe_method,
 )
@@ -1484,7 +1485,9 @@ def vif(data):
     """
     if isinstance(data, pd.DataFrame):
         # Get only numeric/boolean columns and convert to numpy array.
-        numeric_data = data.select_dtypes(include=["bool", "integer", "floating"])
+        numeric_data = data.select_dtypes(
+            include=["bool", "integer", "floating"], exclude=["timedelta"]
+        )
         output_cols = numeric_data.columns
         X = numeric_data.to_numpy(dtype=np.float64, na_value=np.nan)
 
@@ -1543,12 +1546,10 @@ def vif(data):
     n_rows = X.shape[0]
     mask_finite = np.isfinite(X).all(axis=1)
     n_removed = np.sum(~mask_finite)
-    if n_removed > 0:
-        X = X[mask_finite]
-    if X.shape[0] < 2:
+    if (n_rows - n_removed) < 2:
         raise ValueError(
             f"`data` must have at least two rows without missing or infinite values, "
-            f"got {X.shape[0]} of {n_rows}."
+            f"got {n_rows - n_removed} of {n_rows}."
         )
     if n_removed > 0:
         perc_removed = float(round(100 * n_removed / n_rows, 2))
@@ -1558,6 +1559,7 @@ def vif(data):
             UserWarning,
             stacklevel=2,
         )
+        X = X[mask_finite]
 
     # Discard constant-value (zero variance) columns.
     mask_non_constant = np.ptp(X, axis=0) > 0
@@ -1568,7 +1570,7 @@ def vif(data):
         constant_cols = np.asarray(output_cols)[~mask_non_constant].tolist()
         warnings.warn(
             f"Columns with zero variance found: {constant_cols}. VIF cannot be estimated for "
-            "them and is set to NaN.",
+            "them and is set to NaN for those.",
             UserWarning,
             stacklevel=2,
         )
@@ -1603,21 +1605,6 @@ def vif(data):
     vif_arr[mask_non_constant] = vif_values
     vif_df = pd.DataFrame({"variables": output_cols, "VIF": vif_arr})
     return _postprocess_dataframe(vif_df)
-
-
-def _contains_only_numbers(col):
-    """Whether a column of dtype object, string or category contains only numbers (and NaN)."""
-    if isinstance(col.dtype, pd.CategoricalDtype):
-        col = col.cat.categories.to_series()
-
-    def only_numbers(s):
-        return pd.to_numeric(s.dropna(), errors="coerce").notna().all()
-
-    try:
-        # Check the first values before the whole column, to skip the columns of text quickly.
-        return bool(only_numbers(col.head(10)) and only_numbers(col) and col.notna().any())
-    except (TypeError, ValueError):
-        return False
 
 
 def _vif_ols(X):

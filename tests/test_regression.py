@@ -741,8 +741,14 @@ def test_logistic_regression_constant_column_without_intercept():
             ValueError,
             "Input ndarray of dtype",
         ],
-        # No numeric data in input.
+        # No numeric data in input DataFrame (str dtypes).
         [tips[["sex", "smoker"]], ValueError, "does not contain any numeric data"],
+        # No numeric data in input DataFrame (timedelta dtypes).
+        [
+            pd.DataFrame([[1, 2], [2, 1], [4, 3]], dtype="timedelta64[s]"),
+            ValueError,
+            "does not contain any numeric data",
+        ],
         # Input contains only a single numerical column.
         [tips[["tip", "sex"]], ValueError, "at least two numeric columns"],
         # Every row contains a missing value.

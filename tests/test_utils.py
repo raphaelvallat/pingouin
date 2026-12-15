@@ -13,6 +13,7 @@ from pingouin.utils import (
     _check_dataframe,
     _check_eftype,
     _check_real,
+    _contains_only_numbers,
     _flatten_list,
     _get_round_setting_for,
     _is_installed,
@@ -294,6 +295,33 @@ def test_check_dataframe():
         _check_dataframe(between="Group", effects="interaction", dv="Values", data=df)
     with pytest.raises(ValueError):
         _check_dataframe(dv="Values", between="Group", within="Time", effects="within", data=df)
+
+
+@pytest.mark.parametrize("dtype", ["object", "string", "category"])
+@pytest.mark.parametrize(
+    "values",
+    [["1", "2"], ["-1.5", "1e3", " 7 "], ["1", None], [None] * 10 + ["1"]],
+    ids=["integers", "other_formats", "with_missing", "leading_missing"],
+)
+def test_contains_only_numbers_numeric_columns(values, dtype):
+    """Columns containing only numbers and missing values return True."""
+    col = pd.Series(values, dtype=dtype)
+    # Add a non-numeric category to test edge case of unused category.
+    if dtype == "category":
+        col = col.cat.add_categories("a")
+    assert _contains_only_numbers(col) is True
+
+
+@pytest.mark.parametrize("dtype", ["object", "string", "category"])
+@pytest.mark.parametrize(
+    "values",
+    [["a"], ["1", ""], ["1,000"], [str(i) for i in range(10)] + ["a"], [None, None], []],
+    ids=["text", "empty_string", "thousands_separator", "late_text", "all_missing", "empty"],
+)
+def test_contains_only_numbers_non_numeric_columns(values, dtype):
+    """Columns with any non-number, or with no values at all, return False."""
+    col = pd.Series(values, dtype=dtype)
+    assert _contains_only_numbers(col) is False
 
 
 def test_is_installed():

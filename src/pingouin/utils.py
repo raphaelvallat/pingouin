@@ -454,6 +454,29 @@ def _check_dataframe(data=None, dv=None, between=None, within=None, subject=None
     return data
 
 
+def _contains_only_numbers(col):
+    """Whether a column of dtype object, string or category contains only numbers (and NaN)."""
+    # Check each distinct value once, instead of every row. Unused categories
+    # are removed first, as they aren't actually in the column
+    if isinstance(col.dtype, pd.CategoricalDtype):
+        values = col.cat.remove_unused_categories().cat.categories.to_series()
+    # Missing values are allowed, so leave them out of the check.
+    else:
+        values = col.dropna()
+
+    # Anything that can't be read as a number becomes NaN, which fails the check
+    def only_numbers(s):
+        return pd.to_numeric(s, errors="coerce").notna().all()
+
+    # Reject empty or all-NaN columns, then check the first 10 values
+    # so that most text columns are skipped without checking everything.
+    try:
+        return bool(len(values) and only_numbers(values.head(10)) and only_numbers(values))
+    # Column's dtype can't be converted to numeric.
+    except (TypeError, ValueError):
+        return False
+
+
 ###############################################################################
 # DEPENDENCIES
 ###############################################################################
