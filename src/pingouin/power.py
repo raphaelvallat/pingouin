@@ -31,6 +31,8 @@ def _solve(func, lower, upper):
 
 def _ncf_sf(fcrit, dof1, dof2, nc):
     """Survival function of the non-central F distribution, i.e. the power of an F-test."""
+    if nc == 0:
+        return stats.f.sf(fcrit, dof1, dof2)
     return stats.ncf.sf(fcrit, dof1, dof2, nc)
 
 

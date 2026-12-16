@@ -142,6 +142,7 @@ def test_power_anova():
     Values are compared to the pwr R package.
     """
     eta = 0.0727003
+    assert power_anova(eta_squared=0, k=3, n=20, alpha=0.05) == pytest.approx(0.05)
     assert np.isclose(power_anova(eta_squared=eta, k=4, n=20), 0.5149793)
     assert np.isclose(power_anova(eta_squared=eta, n=20, power=0.80), 10.70313)
     assert np.isclose(power_anova(eta_squared=eta, k=4, power=0.80), 35.75789)
@@ -166,6 +167,7 @@ def test_power_rm_anova():
     """
     eta = 0.20  # f = 0.5
     eta2 = 0.058823529411764705  # f = 0.25 (default in GPower)
+    assert power_rm_anova(eta_squared=0, m=3, n=20, alpha=0.05) == pytest.approx(0.05)
 
     # Power
     assert np.isclose(power_rm_anova(eta_squared=eta, m=4, n=20, epsilon=1, corr=0.5), 0.9998070)
