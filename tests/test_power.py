@@ -143,6 +143,12 @@ def test_power_anova():
     """
     eta = 0.0727003
     assert power_anova(eta_squared=0, k=3, n=20, alpha=0.05) == pytest.approx(0.05)
+    assert power_anova(eta_squared=0, k=3, n=20, power=0.05, alpha=None) == pytest.approx(0.05)
+    eta_array = np.array([0.01, eta])
+    np.testing.assert_allclose(
+        power_anova(eta_squared=eta_array, k=3, n=20),
+        [power_anova(eta_squared=effect, k=3, n=20) for effect in eta_array],
+    )
     assert np.isclose(power_anova(eta_squared=eta, k=4, n=20), 0.5149793)
     assert np.isclose(power_anova(eta_squared=eta, n=20, power=0.80), 10.70313)
     assert np.isclose(power_anova(eta_squared=eta, k=4, power=0.80), 35.75789)
@@ -168,6 +174,12 @@ def test_power_rm_anova():
     eta = 0.20  # f = 0.5
     eta2 = 0.058823529411764705  # f = 0.25 (default in GPower)
     assert power_rm_anova(eta_squared=0, m=3, n=20, alpha=0.05) == pytest.approx(0.05)
+    assert power_rm_anova(eta_squared=0, m=3, n=20, power=0.05, alpha=None) == pytest.approx(0.05)
+    eta_array = np.array([eta2, eta])
+    np.testing.assert_allclose(
+        power_rm_anova(eta_squared=eta_array, m=3, n=20),
+        [power_rm_anova(eta_squared=effect, m=3, n=20) for effect in eta_array],
+    )
 
     # Power
     assert np.isclose(power_rm_anova(eta_squared=eta, m=4, n=20, epsilon=1, corr=0.5), 0.9998070)
