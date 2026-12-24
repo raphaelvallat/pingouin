@@ -162,6 +162,21 @@ def test_box_m():
         box_m(data[data["group"] == 1], dvs=["A", "B"], group="group")
 
 
+def test_box_m_missing_values_order_invariant():
+    """Box's M with missing values must not depend on the order of the DVs."""
+    rng = np.random.RandomState(0)
+    df = pd.DataFrame(rng.normal(size=(30, 2)), columns=["A", "B"])
+    df["group"] = np.repeat([1, 2, 3], 10)
+    df.loc[df["group"] == 3, "A"] *= 2
+    df.loc[[0, 1, 2, 3, 20, 21], "B"] = np.nan
+    stats_ab = box_m(df, dvs=["A", "B"], group="group")
+    stats_ba = box_m(df, dvs=["B", "A"], group="group")
+    stats_complete = box_m(df.dropna(), dvs=["A", "B"], group="group")
+    assert np.isclose(stats_ab.at["box", "Chi2"], stats_complete.at["box", "Chi2"])
+    assert np.isclose(stats_ba.at["box", "Chi2"], stats_complete.at["box", "Chi2"])
+    assert np.isclose(stats_ab.at["box", "pval"], stats_complete.at["box", "pval"])
+
+
 def test_box_m_numerical_stability():
     """Test that box_m does not underflow with large sample sizes.
 
