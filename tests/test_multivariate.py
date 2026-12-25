@@ -177,7 +177,6 @@ def test_box_m_missing_values_order_invariant():
     assert np.isclose(stats_ab.at["box", "pval"], stats_complete.at["box", "pval"])
 
 
-
 def test_box_m_needs_two_complete_groups():
     """Box's M requires at least two groups after listwise deletion."""
     df = pd.DataFrame(
@@ -189,6 +188,7 @@ def test_box_m_needs_two_complete_groups():
     )
     with pytest.raises(ValueError, match="at least two groups"):
         box_m(df, dvs=["A", "B"], group="g")
+
 
 def test_box_m_numerical_stability():
     """Test that box_m does not underflow with large sample sizes.
