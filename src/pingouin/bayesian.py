@@ -473,5 +473,5 @@ def bayesfactor_binom(k, n, p=0.5, a=1, b=1):
 
     # The marginal likelihood under the alternative, i.e. the integral of the binomial likelihood
     # over the Beta(a, b) prior, is the beta-binomial probability mass function.
-    bf10 = betabinom.pmf(k, n, a, b) / binom.pmf(k, n, p)
-    return bf10
+    # Both PMFs can underflow to zero even when their ratio is finite.
+    return np.exp(betabinom.logpmf(k, n, a, b) - binom.logpmf(k, n, p))

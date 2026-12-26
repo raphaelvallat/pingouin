@@ -177,3 +177,19 @@ def test_bayesfactor_binom():
         bayesfactor_binom(5, 10, a=np.nan)
     with pytest.raises(ValueError, match=r"b must be positive\."):
         bayesfactor_binom(5, 10, b=np.nan)
+
+
+@pytest.mark.parametrize(
+    "k, expected",
+    [
+        (0, 3.2883979699040805e39),
+        (100, 9.917541367988391e31),
+        (1900, 9.917541367988391e31),
+        (2000, 3.2883979699040805e39),
+    ],
+)
+def test_bayesfactor_binom_underflow(k, expected):
+    # Both PMFs round to zero. References use the product of the sequential
+    # Beta predictive probabilities divided by 0.5 at each of the 2000 trials.
+    result = bayesfactor_binom(k, 2000, p=0.5, a=10000, b=10000)
+    assert result == approx(expected, rel=1e-9)
