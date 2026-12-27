@@ -452,6 +452,7 @@ def bayesfactor_binom(k, n, p=0.5, a=1, b=1):
     >>> print("Bayes Factor: %.3f" % bf)
     Bayes Factor: 0.024
     """
+    from scipy.special import betaln, xlog1py, xlogy
     from scipy.stats import betabinom, binom
 
     _check_confidence(p, name="p")
@@ -482,4 +483,6 @@ def bayesfactor_binom(k, n, p=0.5, a=1, b=1):
         return alternative / null
 
     # The ratio can still be representable when the individual masses are not.
-    return np.exp(betabinom.logpmf(k, n, a, b) - binom.logpmf(k, n, p))
+    # Cancel the common binomial coefficient analytically rather than subtracting
+    # two log PMFs whose binomial coefficients may have different rounding errors.
+    return np.exp(betaln(k + a, n - k + b) - betaln(a, b) - xlogy(k, p) - xlog1py(n - k, -p))

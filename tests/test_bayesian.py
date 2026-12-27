@@ -209,3 +209,26 @@ def test_bayesfactor_binom_subnormal():
     # Both masses are positive but rounding them before division gives 0.5.
     expected = 2**1073 / math.comb(1391, 318)
     assert bayesfactor_binom(0, 1073, p=0.5, a=318, b=1) == approx(expected, rel=1e-10)
+
+
+@pytest.mark.parametrize(
+    "n, lambda_, a",
+    [
+        (10**13, 715, 1),
+        (10**13, 740, 1),
+        (10**13, 715, 2),
+        (10**15, 750, 1),
+    ],
+)
+def test_bayesfactor_binom_large_n_subnormal(n, lambda_, a):
+    # The null PMF is subnormal, but the Bayes factor is finite. Computing the
+    # log PMFs separately loses precision in the shared binomial coefficient.
+    p = lambda_ / n
+    # For one success, the exact beta-binomial predictive mass is 1 / (n + 1)
+    # under Beta(1, 1), and 4 / ((n + 1) * (n + 2)) under Beta(2, 1).
+    log_predictive = -math.log(n + 1)
+    if a == 2:
+        log_predictive += math.log(4) - math.log(n + 2)
+    log_null = math.log(n * p) + (n - 1) * math.log1p(-p)
+    expected = math.exp(log_predictive - log_null)
+    assert bayesfactor_binom(1, n, p, a=a) == approx(expected, rel=1e-10, abs=0)
