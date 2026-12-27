@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 import pytest
 from pytest import approx
@@ -193,3 +195,17 @@ def test_bayesfactor_binom_underflow(k, expected):
     # Beta predictive probabilities divided by 0.5 at each of the 2000 trials.
     result = bayesfactor_binom(k, 2000, p=0.5, a=10000, b=10000)
     assert result == approx(expected, rel=1e-9)
+
+
+def test_bayesfactor_binom_large_n():
+    # For a uniform prior each count has predictive probability 1 / (n + 1).
+    n = 10**13
+    p = 1 / n
+    expected = math.exp(-(n - 1) * math.log1p(-p)) / (n * p * (n + 1))
+    assert bayesfactor_binom(1, n, p) == approx(expected, rel=1e-10, abs=0)
+
+
+def test_bayesfactor_binom_subnormal():
+    # Both masses are positive but rounding them before division gives 0.5.
+    expected = 2**1073 / math.comb(1391, 318)
+    assert bayesfactor_binom(0, 1073, p=0.5, a=318, b=1) == approx(expected, rel=1e-10)

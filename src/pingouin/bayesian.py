@@ -473,5 +473,13 @@ def bayesfactor_binom(k, n, p=0.5, a=1, b=1):
 
     # The marginal likelihood under the alternative, i.e. the integral of the binomial likelihood
     # over the Beta(a, b) prior, is the beta-binomial probability mass function.
-    # Both PMFs can underflow to zero even when their ratio is finite.
+    # binom.logpmf can lose precision for very large n and small k.
+    # Divide directly unless either mass is subnormal or has rounded to zero.
+    alternative = betabinom.pmf(k, n, a, b)
+    null = binom.pmf(k, n, p)
+    tiny = np.finfo(float).tiny
+    if alternative >= tiny and null >= tiny:
+        return alternative / null
+
+    # The ratio can still be representable when the individual masses are not.
     return np.exp(betabinom.logpmf(k, n, a, b) - binom.logpmf(k, n, p))
