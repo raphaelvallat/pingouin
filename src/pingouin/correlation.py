@@ -652,8 +652,12 @@ def corr(x, y, alternative="two-sided", method="pearson", **kwargs):
 
     # Compute the parametric 95% confidence interval and power
     if abs(r) == 1:
-        ci = [r, r]
-        pr = 1
+        if (r == -1 and alternative == "greater") or (r == 1 and alternative == "less"):
+            ci = [-1.0, 1.0]
+            pr = 0.0
+        else:
+            ci = [r, r]
+            pr = 1
     else:
         ci = compute_esci(
             stat=r, nx=n_clean, ny=n_clean, eftype="r", decimals=6, alternative=alternative
