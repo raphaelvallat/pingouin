@@ -10,7 +10,7 @@ If you like Pingouin, you can also consider `buying the developers a coffee <htt
 Code guidelines
 ---------------
 
-*Before starting new code*, we highly recommend opening an issue on `GitHub <https://github.com/raphaelvallat/pingouin>`_ to discuss potential changes.
+You do not need to open an issue before submitting a pull request, especially for a straightforward bug fix. Issues are most useful to plan a large refactor or a new feature: in that case, please open one on `GitHub <https://github.com/raphaelvallat/pingouin/issues>`_ *before starting new code*, so that we can discuss the changes.
 
 * Please follow `PEP 8 <https://peps.python.org/pep-0008/>`_ Python style guidelines. Pingouin uses `Ruff <https://github.com/astral-sh/ruff>`_ for linting and formatting. The easiest way to ensure your code is properly formatted before committing is to use the `pre-commit <https://pre-commit.com/>`_ hooks (see :ref:`pre-commit-hooks`). Alternatively, you can run the following commands manually from the root folder of Pingouin:
 
@@ -39,7 +39,7 @@ Code guidelines
 Assessing the impact of your change
 -----------------------------------
 
-Reviewing a pull request often takes far longer than writing it. To keep review time focused on changes that matter to users, **every pull request must state its user impact** using the scale below, with one or two sentences explaining the rating. The maintainer may re-rate a PR; the final rating decides whether and how fast it is reviewed.
+Reviewing a pull request often takes far longer than writing it. To keep review time focused on changes that matter to users, **every pull request must state its user impact in the title** using the scale below (e.g. "P1: Fix ..."), with one or two sentences in the description explaining the rating. **Only P1 and P2 changes are accepted.** The maintainer may re-rate a PR; the final rating decides whether and how fast it is reviewed.
 
 .. list-table::
    :header-rows: 1
@@ -63,13 +63,12 @@ Reviewing a pull request often takes far longer than writing it. To keep review 
 
 Rules of thumb:
 
-* **P4 changes should not be submitted as standalone pull requests.** They will be closed without review. If a P4 change is a natural part of a P1-P3 PR touching the same code, include it there and mention it in the description. Otherwise, open a `Discussion <https://github.com/raphaelvallat/pingouin/discussions>`_ if you think the change is worth doing anyway.
-* **P3 changes and all new features require an issue first**, so that we can agree the change is worth doing before anyone writes or reviews code.
-* **P1 changes are fast-tracked.** Please say "P1" in the PR title and include a minimal reproducible example showing the bug.
+* **Do not open issues or pull requests for P3 or P4 changes.** There is currently no bandwidth to review them, and they will be closed without review. If a P3 or P4 change is a natural part of a P1 or P2 PR touching the same code, include it there and mention it in the description.
+* **P1 changes are fast-tracked.** Please include a minimal reproducible example showing the bug.
 * **Performance claims need a benchmark.** Paste the before/after timings and the code used to produce them in the PR description.
 * **New or modified statistics need validation** against at least one other statistical software (R, SPSS, Matlab or JASP), as stated in the code guidelines above. Include the reference output in the PR.
 
-When in doubt, rate lower rather than higher, and ask in an issue before writing code.
+When in doubt, rate lower rather than higher.
 
 .. _ai-assisted-prs:
 
@@ -80,29 +79,29 @@ Pingouin has only one maintainer, and the number of AI-assisted pull requests ha
 
 **Before opening a PR**
 
-* **Rate the impact of your change** using the scale in :ref:`impact-rating`. Do not submit P4 changes.
-* **Open an issue first (preferred, required for P3 and new features).** Describe the problem and the change you're proposing, so that we can agree it's worth doing before anyone writes or reviews code. This matters most for new features and large refactors.
+* **Rate the impact of your change** using the scale in :ref:`impact-rating`. Do not submit P3 or P4 changes.
+* **Open an issue only when it helps.** It is not needed for a straightforward bug fix. For a new feature or a large refactor, describe the problem and the change you're proposing, so that we can agree it's worth doing before anyone writes or reviews code.
 * **Check other open PRs.** Look for PRs that touch the same files or functions, to avoid duplicate work and merge conflicts.
 * **Base your branch on the latest** ``main``. Rebase if ``main`` moves while your PR is open.
 
 **Opening the PR**
 
-#. Open it as a **draft**.
 #. **Run an AI review and fix the issues it finds.** If you use Claude Code, run ``/review``; with other tools, use their equivalent. Then post a summary of the review as a comment: what it found, what you fixed, and anything you chose not to fix and why.
 #. **Run** ``/simplify`` (preferred, Claude Code). This helps keep the implementation small and efficient.
-#. Mark the PR as ready for review only after these steps are done.
+
+Please complete these steps before asking for a review. You can open the PR as a draft in the meantime.
 
 **PR description**
 
 * **Start with a summary written by you, not by the AI**: a short paragraph explaining in your own words what the PR does and why.
-* **State the impact rating (P1-P3)** and justify it in one or two sentences.
+* **State the impact rating (P1 or P2)** and justify it in one or two sentences.
 * Keep it concise and in plain English. If you are fixing a bug, add the exact code to reproduce the bug and show the output before and after the fix.
-* **Report the exact model you used**, e.g. *"Claude Opus 5.5 via Claude Code"*.
+* **Report the exact model you used and its effort level**, e.g. *"Claude Opus 5.5 xhigh via Claude Code"*.
 
 **Scope and size**
 
 * **Keep PRs small and focused.** A PR should do one thing. If your change is large, split it into a series of small PRs stacked on top of each other.
-* **Add tests only when they're needed.** AI agents tend to write too many tests, which slows down the test suite and makes it harder to maintain. Add a test only if it covers new behavior, a bug fix (a regression test), or a critical edge case. Remove tests that duplicate existing ones or only check trivial things.
+* **Add tests only when they're truly needed.** AI agents tend to write too many tests, which slows down the test suite and makes it harder to maintain. Add a test only if it covers new behavior, a bug fix (a regression test), or a critical edge case. Remove tests that duplicate existing ones or only check trivial things.
 
 The code guidelines above still apply. In particular, new functionality must be validated against at least one other statistical software, and you are responsible for every line you submit. If you can't explain a change, please don't include it.
 
