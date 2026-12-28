@@ -28,6 +28,8 @@ You do not need to open an issue before submitting a pull request, especially fo
 
 * Changes must be accompanied by **updated documentation** and examples.
 
+* **Do not update the changelog.** The maintainer updates it once before each release.
+
 * After making changes, **ensure all tests pass**. This can be done by running:
 
   .. code-block:: bash
@@ -119,7 +121,7 @@ When a function or argument is deprecated, it keeps working for at least one rel
       stacklevel=2,
   )
 
-Add a ``.. deprecated::`` directive to the docstring, an entry to the changelog, and a test that checks the warning with ``pytest.warns(FutureWarning)``.
+Add a ``.. deprecated::`` directive to the docstring and a test that checks the warning with ``pytest.warns(FutureWarning)``. Mention the deprecation in the PR description, so that it can be added to the changelog.
 
 .. _pre-commit-hooks:
 

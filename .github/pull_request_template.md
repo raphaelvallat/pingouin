@@ -49,6 +49,7 @@ P3 (minor) and P4 (negligible): do not submit, unless the change is a natural pa
 - [ ] The description starts with my own summary
 - [ ] Only necessary tests were added, and all tests pass
 - [ ] The documentation is updated
+- [ ] The changelog was **not** updated (the maintainer updates it once before each release)
 
 If AI-assisted:
 
