@@ -297,8 +297,10 @@ def box_m(data, dvs, group, alpha=0.001):
         too large or small [3]_.
 
     Pingouin uses :py:meth:`pandas.api.typing.DataFrameGroupBy.cov` to calculate the
-    variance-covariance matrix of each group. Missing values are automatically
-    excluded from the calculation by Pandas.
+    variance-covariance matrix of each group. Within each group, rows with missing
+    values in any of the dependent variables are excluded (listwise deletion) before
+    the covariance matrix and the sample size are calculated, so that both use the
+    same complete observations.
 
     Mathematical expressions can be found in [1]_.
     The likelihood ratio is calculated in logarithmic form to avoid numerical underflow.
@@ -356,7 +358,9 @@ def box_m(data, dvs, group, alpha=0.001):
         raise ValueError("The grouping variable is not in data.")
     if not set(dvs).issubset(data.columns):
         raise ValueError("The DVs are not in data.")
-    grp = data.groupby(group, observed=True)[dvs]
+    # Missing values are removed listwise within each group so that the
+    # covariance matrices and sample sizes are based on the same observations.
+    grp = data.loc[data[dvs].notna().all(axis=1)].groupby(group, observed=True)[dvs]
     if grp.ngroups <= 1:
         raise ValueError("Data must have at least two groups.")
 
