@@ -58,6 +58,12 @@ def chi2_independence(data, x, y, correction=True):
           computed with Cohen's :math:`w = \\sqrt{\\chi^2 / n}`, not
           Cramer's V. The two differ when both dimensions of the table
           exceed 2, so power cannot be reproduced from ``'cramer'`` then.
+          On 2x2 tables with ``correction=True``, the power is computed
+          from the statistic of the uncorrected table (Yates' correction
+          applies to the reported ``'chi2'`` and ``'pval'`` only), while
+          ``'cramer'`` uses the corrected statistic. When the statistic
+          is not finite, the power is 1 if chi2 is infinite and NaN
+          otherwise.
 
     Notes
     -----
@@ -128,12 +134,12 @@ def chi2_independence(data, x, y, correction=True):
 
     >>> stats.round(3)
                      test  lambda    chi2  dof  pval  cramer  power
-    0             pearson   1.000  22.717  1.0   0.0   0.274  0.997
+    0             pearson   1.000  22.717  1.0   0.0   0.274  0.998
     1        cressie-read   0.667  22.931  1.0   0.0   0.275  0.998
-    2      log-likelihood   0.000  23.557  1.0   0.0   0.279  0.998
-    3       freeman-tukey  -0.500  24.220  1.0   0.0   0.283  0.998
+    2      log-likelihood   0.000  23.557  1.0   0.0   0.279  0.999
+    3       freeman-tukey  -0.500  24.220  1.0   0.0   0.283  0.999
     4  mod-log-likelihood  -1.000  25.071  1.0   0.0   0.288  0.999
-    5              neyman  -2.000  27.458  1.0   0.0   0.301  0.999
+    5              neyman  -2.000  27.458  1.0   0.0   0.301  1.000
 
     Very low p-values indeed. The gender qualifies as a good predictor for the
     presence of heart disease on this dataset.
@@ -168,6 +174,11 @@ def chi2_independence(data, x, y, correction=True):
     # Number of observations in the table (rows with missing values are dropped by crosstab)
     n = observed.to_numpy().sum()
 
+    # The table before Yates' correction (the correction below rebinds
+    # `observed`, so this keeps the uncorrected values): achieved power is
+    # computed from Cohen's w of the observed proportions (see the loop below).
+    observed_raw = observed
+
     if dof == 1 and correction:
         # Adjust `observed` according to Yates' correction for continuity. Same as
         # scipy.stats.chi2_contingency, the correction cannot exceed the observed deviation.
@@ -193,8 +204,35 @@ def chi2_independence(data, x, y, correction=True):
                 observed.to_numpy(), expected.to_numpy(), ddof=ddof, axis=None, lambda_=lambda_
             )
             cramer = np.sqrt(chi2 / (n * dof_cramer))
-            w = np.sqrt(chi2 / n)
-            power = power_chi2(dof=dof, w=w, n=n, alpha=0.05)
+            if dof == 1 and correction:
+                # Yates' correction was applied to `observed` above, but it
+                # only applies to the reported chi2 statistic and p-value:
+                # Cohen's w (and hence the power) is computed from the
+                # statistic of the original, uncorrected table.
+                chi2_raw = power_divergence(
+                    observed_raw.to_numpy(),
+                    expected.to_numpy(),
+                    ddof=ddof,
+                    axis=None,
+                    lambda_=lambda_,
+                )[0]
+                w = np.sqrt(chi2_raw / n)
+                if not np.isfinite(w) and np.isfinite(chi2):
+                    # A zero cell makes the uncorrected statistic non-finite
+                    # for lambda < 0, while the Yates-corrected statistic is
+                    # finite: fall back to the corrected effect size so the
+                    # power stays finite and consistent with the reported
+                    # chi2 and p-value.
+                    w = np.sqrt(chi2 / n)
+            else:
+                w = np.sqrt(chi2 / n)
+            # The statistics with lambda < 0 are undefined when an observed
+            # cell is zero, which gives a non-finite chi2: the power is then
+            # 1 when chi2 is infinite, and NaN otherwise.
+            if np.isfinite(w):
+                power = power_chi2(dof=dof, w=w, n=n, alpha=0.05)
+            else:
+                power = 1.0 if np.isinf(w) else np.nan
         stats.append(
             {
                 "test": name,
