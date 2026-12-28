@@ -13,6 +13,7 @@ from pingouin.utils import (
     _check_dataframe,
     _check_eftype,
     _check_real,
+    _contains_only_numbers,
     _flatten_list,
     _get_round_setting_for,
     _is_installed,
@@ -294,6 +295,48 @@ def test_check_dataframe():
         _check_dataframe(between="Group", effects="interaction", dv="Values", data=df)
     with pytest.raises(ValueError):
         _check_dataframe(dv="Values", between="Group", within="Time", effects="within", data=df)
+
+
+@pytest.mark.parametrize("col", ["123", [1, 2], np.array([1, 2])])
+def test_contains_only_numbers_rejects_non_series(col):
+    """Passing something other than a Series raises TypeError."""
+    with pytest.raises(TypeError, match="must be a pandas Series"):
+        _contains_only_numbers(col)
+
+
+@pytest.mark.parametrize("dtype", ["object", "string", "category"])
+@pytest.mark.parametrize(
+    "values, expected",
+    [
+        # Plain integers.
+        (["1", "2"], True),
+        # Negative, decimal, scientific notation and surrounding spaces.
+        (["-1.5", "1e3", " 7 "], True),
+        # Missing values are ignored.
+        (["1", None], True),
+        # More than 10 missing values before the first number.
+        ([None] * 10 + ["1"], True),
+        # Plain text.
+        (["a"], False),
+        # An empty string is not treated as a missing value.
+        (["1", ""], False),
+        # Thousands separators are not parsed.
+        (["1,000"], False),
+        # Text after the first 10 values is still found.
+        ([str(i) for i in range(10)] + ["a"], False),
+        # Only missing values.
+        ([None, None], False),
+        # No values at all.
+        ([], False),
+    ],
+)
+def test_contains_only_numbers(values, expected, dtype):
+    """Only columns with at least one number, and no non-numbers, return True."""
+    col = pd.Series(values, dtype=dtype)
+    if dtype == "category" and expected:
+        # Add a non-numeric category that no row uses; it should be ignored
+        col = col.cat.add_categories("a")
+    assert _contains_only_numbers(col) is expected
 
 
 def test_is_installed():
