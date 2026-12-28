@@ -118,12 +118,15 @@ def linear_regression(
         When ``as_dataframe=False`` the dictionary also contains the
         processed ``X`` and ``y`` arrays (i.e, without the rows that
         ``remove_na=True`` dropped, including rows with a missing weight) and
-        the model's predicted values ``pred``.
+        the model's predicted values ``pred``, which are ``X @ coef`` on the
+        scale of ``y``, including in a weighted fit.
 
         >>> lm['X'], lm['y'], lm['pred'] # doctest: +SKIP
 
         For a weighted least squares fit, the weighted ``Xw`` and ``yw``
-        arrays are included in the dictionary.
+        arrays are included in the dictionary. The residuals of a weighted fit
+        are the weighted residuals, ``sqrt(weights) * (y - pred)``, so
+        ``y - pred`` is not equal to ``residuals`` unless every weight is one.
 
         >>> lm['Xw'], lm['yw'] # doctest: +SKIP
 
@@ -394,9 +397,11 @@ def linear_regression(
     df_model = rank - constant
     df_resid = n - rank
 
-    # Calculate predicted values and (weighted) residuals
-    pred = Xw @ coef
-    resid = yw - pred
+    # Predicted values are on the scale of y, so they use the unweighted design matrix.
+    # With weights, Xw and yw are multiplied by sqrt(weights), so the residuals below are
+    # the weighted residuals, sqrt(weights) * (y - pred).
+    pred = X @ coef
+    resid = yw - Xw @ coef
     ss_res = (resid**2).sum()
 
     # Calculate total (weighted) sums of squares and R^2

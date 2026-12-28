@@ -774,3 +774,67 @@ def test_logistic_regression_constant_column_without_intercept():
     # With the intercept of scikit-learn, all the constant columns are removed
     lom = logistic_regression(df[["Two", "X", "M"]], df["Ybin"])
     assert_equal(lom["names"].to_numpy(), ["Intercept", "X", "M"])
+
+
+# Issue #592: with weights, `pred` was Xw @ coef, i.e. the fitted values multiplied by sqrt(weights)
+X_592 = [1, 2, 3, 4, 5, 6]
+y_592 = [10, 22, 11, 13, 13, 16]
+w_592 = [1, 0.1, 1, 1, 0.5, 1]
+
+
+def test_linear_regression_weighted_pred_matches_fitted_values():
+    lm = linear_regression(X_592, y_592, weights=w_592, as_dataframe=False)
+    wls = sm.WLS(y_592, sm.add_constant(X_592), weights=w_592).fit()
+    assert_allclose(lm["coef"], wls.params, atol=1e-12)
+    assert_allclose(lm["pred"], lm["X"] @ lm["coef"], atol=1e-12)
+    assert_allclose(lm["pred"], wls.fittedvalues, atol=1e-12)
+    # The residuals of a weighted fit stay the weighted residuals, sqrt(w) * (y - X @ coef)
+    assert_allclose(lm["residuals"], wls.wresid, atol=1e-12)
+    assert_allclose(lm["r2"], wls.rsquared, atol=1e-12)
+
+
+@pytest.mark.parametrize("add_intercept", [True, False])
+def test_linear_regression_weighted_pred_independent_of_weight_scale(add_intercept):
+    # Fitted line 1 + 2 * x; the observation at x = 2 has a zero weight
+    x = np.array([0.0, 1.0, 2.0, 3.0])
+    y = np.array([9.0, 0.0, 50.0, 11.0])
+    design = np.column_stack((np.ones(x.size), x)) if add_intercept else x[:, None]
+    for k in (1, 3):
+        w = k**2 * np.array([1.0, 4.0, 0.0, 1.0])
+        fit = linear_regression(x, y, weights=w, add_intercept=add_intercept, as_dataframe=False)
+        if add_intercept:
+            assert_allclose(fit["coef"], [1, 2], atol=1e-12)
+        assert_allclose(fit["pred"], design @ fit["coef"], atol=1e-12)
+        # A zero-weight observation still gets the model prediction, not 0
+        assert fit["pred"][2] != 0
+        # Weighted residuals scale with sqrt of the weights
+        expected_resid = np.sqrt(w) * (y - design @ fit["coef"])
+        assert_allclose(fit["residuals"], expected_resid, atol=1e-12)
+        assert_allclose(fit["residuals"][2], 0, atol=1e-12)
+    if add_intercept:
+        fit = linear_regression(x, y, weights=[1, 4, 0, 1], as_dataframe=False)
+        assert_allclose(fit["pred"], [1, 3, 5, 7], atol=1e-12)
+
+
+def test_linear_regression_weighted_pred_no_intercept_and_remove_na():
+    x = np.array([1.0, 2.0, np.nan, 4.0, 5.0, 6.0])
+    y = np.array([10.0, 22.0, 11.0, 13.0, 13.0, 16.0])
+    w = np.array([1.0, 0.1, 1.0, 1.0, 0.5, 1.0])
+    lm = linear_regression(x, y, weights=w, add_intercept=False, remove_na=True, as_dataframe=False)
+    keep = ~np.isnan(x)
+    wls = sm.WLS(y[keep], x[keep], weights=w[keep]).fit()
+    assert_allclose(lm["pred"], wls.fittedvalues, atol=1e-12)
+    assert_allclose(lm["residuals"], wls.wresid, atol=1e-12)
+
+
+def test_linear_regression_unweighted_pred_unchanged():
+    for add_intercept in (True, False):
+        lm = linear_regression(X_592, y_592, add_intercept=add_intercept, as_dataframe=False)
+        assert_allclose(lm["pred"], lm["X"] @ lm["coef"], atol=1e-12)
+        # Without weights, residuals are y - pred
+        assert_allclose(lm["residuals"], np.asarray(y_592) - lm["pred"], atol=1e-12)
+        # Weights of one give the same predictions as no weights
+        lmw = linear_regression(
+            X_592, y_592, weights=np.ones(6), add_intercept=add_intercept, as_dataframe=False
+        )
+        assert_allclose(lmw["pred"], lm["pred"], atol=1e-12)
