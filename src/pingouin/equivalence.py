@@ -72,8 +72,8 @@ def tost(x, y, bound=1, paired=False, correction=False):
           bound  dof      pval
     TOST      4    5  0.825967
     """
-    x = np.asarray(x)
-    y = np.asarray(y)
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
     _check_real(bound, "bound")
 
     # T-tests

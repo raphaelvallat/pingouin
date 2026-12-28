@@ -145,6 +145,15 @@ def test_wilcoxon():
         wilcoxon(x2, y2, tail="error")
 
 
+def test_wilcoxon_unsigned_input():
+    """Paired differences of unsigned integers must not wrap around (GH-580)."""
+    x = np.array([120, 135, 150, 101, 160, 142, 128, 110])
+    y = np.array([131, 140, 149, 115, 171, 150, 140, 118])
+    result = wilcoxon(x.astype(np.uint8), y.astype(np.uint8))
+    reference = wilcoxon(x.astype(np.float64), y.astype(np.float64))
+    pd.testing.assert_frame_equal(result, reference)
+
+
 def test_kruskal():
     """Test function kruskal"""
     x_nan = x.copy()

@@ -134,6 +134,15 @@ def test_plot_blandaltman():
     assert low == -high
 
 
+def test_plot_blandaltman_unsigned_input():
+    """Paired differences of unsigned integers must not wrap around (GH-580)."""
+    x = np.array([120, 135, 150, 101, 160, 142, 128, 110])
+    y = np.array([131, 140, 149, 115, 171, 150, 140, 118])
+    ax = plot_blandaltman(x.astype(np.uint8), y.astype(np.uint8))
+    np.testing.assert_allclose(ax.collections[0].get_offsets()[:, 1], x - y)
+    plt.close("all")
+
+
 def test_ppoints():
     """Test _ppoints()"""
     R_test_5 = [0.1190476, 0.3095238, 0.5, 0.6904762, 0.8809524]

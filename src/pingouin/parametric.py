@@ -224,8 +224,8 @@ def ttest(x, y, paired=False, alternative="two-sided", correction="auto", r=0.70
     # Returns a Python bool for np.bool_, so that the ``correction is True`` test below works
     correction = _check_choice(correction, [True, False, "auto"], "correction")
 
-    x = np.asarray(x)
-    y = np.asarray(y)
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
     # Accept any truthy / falsy value (e.g. numpy bool or 0 / 1)
     paired = bool(paired)
 

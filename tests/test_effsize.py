@@ -247,6 +247,15 @@ def test_compute_bootci_univariate(method, func):
         assert (bdist > 0).all()
 
 
+def test_compute_effsize_cohen_dz_unsigned_input():
+    """Paired differences of unsigned integers must not wrap around (GH-580)."""
+    x = np.array([120, 135, 150, 101, 160, 142, 128, 110])
+    y = np.array([131, 140, 149, 115, 171, 150, 140, 118])
+    result = compute_effsize(x.astype(np.uint8), y.astype(np.uint8), paired=True, eftype="cohen_dz")
+    diff = x - y
+    assert result == pytest.approx(diff.mean() / diff.std(ddof=1))
+
+
 def test_convert_effsize():
     """Test function convert_effsize.
 
