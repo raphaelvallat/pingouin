@@ -327,8 +327,21 @@ def test_harrelldavis():
     np.testing.assert_array_almost_equal(
         harrelldavis(p, [0.25, 0.75], -1), np.apply_over_axes(func, p, 1)
     )
+    # 1D input with axis=0 must give the same estimate as axis=-1 (PR602)
+    # (regression test: it used to return the sorted input array)
+    assert np.isclose(harrelldavis(a, quantile=0.5, axis=0), 271.72120054908913)
+    np.testing.assert_array_almost_equal(
+        harrelldavis(a, [0.25, 0.5, 0.75], axis=0),
+        harrelldavis(a, [0.25, 0.5, 0.75], axis=-1),
+    )
     # Invalid inputs
     with pytest.raises(ValueError, match="Only 1D or 2D array"):
         harrelldavis(np.zeros((2, 2, 2)))
     with pytest.raises(ValueError, match="not a valid choice for 'axis'"):
         harrelldavis(p, axis=2)
+    with pytest.raises(ValueError, match="out of bounds"):
+        harrelldavis(a, axis=1)
+    with pytest.raises(ValueError, match="Only 1D or 2D array"):
+        harrelldavis(np.array(5.0))
+    with pytest.raises(ValueError, match="must not be empty"):
+        harrelldavis([])

@@ -969,9 +969,14 @@ def harrelldavis(x, quantile=0.5, axis=-1):
     (100,)
     """
     x = np.asarray(x)
-    if x.ndim > 2:
+    if x.ndim not in (1, 2):
         raise ValueError("Only 1D or 2D array are supported for this function.")
+    if x.size == 0:
+        raise ValueError("Input array must not be empty.")
     axis = _check_choice(axis, [0, 1, -1], "axis")
+    if axis < -x.ndim or axis >= x.ndim:
+        raise ValueError(f"axis {axis} is out of bounds for array of dimension {x.ndim}")
+    axis %= x.ndim
 
     # Sort the input array
     x = np.sort(x, axis=axis)
@@ -987,10 +992,10 @@ def harrelldavis(x, quantile=0.5, axis=-1):
         m1 = (n + 1) * q
         m2 = (n + 1) * (1 - q)
         w = scipy.stats.beta.cdf((vec + 1) / n, m1, m2) - scipy.stats.beta.cdf((vec) / n, m1, m2)
-        if axis != 0:
-            y.append((w * x).sum(axis))
-        else:
-            y.append((w[..., None] * x).sum(axis))  # Store results
+        # Reshape the weights so they broadcast along `axis` only.
+        w_shape = [1] * x.ndim
+        w_shape[axis] = n
+        y.append((w.reshape(w_shape) * x).sum(axis))
 
     if len(y) == 1:
         y = y[0]  # Return a float instead of a list if n quantile is 1
