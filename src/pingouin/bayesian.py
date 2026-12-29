@@ -1,7 +1,7 @@
 """Bayesian functions."""
 
 import warnings
-from math import exp, lgamma, log, pi
+from math import exp, expm1, lgamma, log, log1p, pi
 
 import numpy as np
 from scipy.integrate import quad
@@ -136,6 +136,51 @@ def bayesfactor_ttest(t, nx, ny=None, paired=False, alternative="two-sided", r=0
         bf10 = 1 / ((1 + t**2 / df) ** (-(df + 1) / 2) / integr)
 
     return bf10
+
+
+def _bf_pearson_opposite_tail(r_abs, n, kappa):
+    """Direct positive integral for the tail opposite r (Ly et al., 2016).
+
+    Computes BF_{+0}(-|r|, n, kappa) without subtracting BF10 and C, avoiding
+    catastrophic cancellation at large n or |r|. Uses the substitution
+    t = (1 + |r| * rho) ** -(n - 1.5) when the integrand peaks sharply near 0.
+    """
+    from scipy.special import betaln, hyp2f1
+
+    a = n - 1.5
+    log_pref = (2 - 2 / kappa) * log(2) - betaln(1 / kappa, 1 / kappa)
+    exp_rho2 = (n - 1) / 2 + 1 / kappa - 1
+    h0 = float(hyp2f1(0.5, 0.5, n - 0.5, 0.5))
+    u_max = a * log1p(r_abs) if a > 0.0 else 0.0
+
+    if u_max <= 1.0:
+
+        def integrand_rho(rho):
+            if rho >= 1.0:
+                return 0.0
+            r_rho = r_abs * rho
+            lp = log_pref + exp_rho2 * log1p(-rho * rho) - a * log1p(r_rho)
+            hz = float(hyp2f1(0.5, 0.5, n - 0.5, 0.5 * (1.0 - r_rho)))
+            return exp(lp) * (hz / h0)
+
+        return float(quad(integrand_rho, 0.0, 1.0, epsabs=0.0, epsrel=1e-10, limit=200)[0])
+
+    t_min = exp(-u_max) if u_max < 700.0 else 0.0
+    log_jac = log_pref - log(a * r_abs)
+
+    def integrand_t(t):
+        if t <= 0.0:
+            return 0.0
+        neg_log_t_over_a = -log(t) / a
+        r_rho = expm1(neg_log_t_over_a)
+        rho = r_rho / r_abs
+        if rho >= 1.0:
+            return 0.0
+        lp = log_jac + neg_log_t_over_a + exp_rho2 * log1p(-rho * rho)
+        hz = float(hyp2f1(0.5, 0.5, n - 0.5, 0.5 * (1.0 - r_rho)))
+        return exp(lp) * (hz / h0)
+
+    return float(quad(integrand_t, t_min, 1.0, epsabs=0.0, epsrel=1e-10, limit=200)[0])
 
 
 def bayesfactor_pearson(r, n, alternative="two-sided", method="ly", kappa=1.0):
@@ -300,6 +345,10 @@ def bayesfactor_pearson(r, n, alternative="two-sided", method="ly", kappa=1.0):
         # when bf10pos or bf10neg is much smaller than bf10 (e.g. large |r|
         # with the "wrong" sign). See https://github.com/raphaelvallat/pingouin/issues/427
         _is_installed("mpmath", raise_error=True)
+        # In the tail opposite the sign of r, BF10 - |C| suffers catastrophic
+        # cancellation at large n or |r| (https://github.com/raphaelvallat/pingouin/issues/588).
+        if (alternative == "greater" and r < 0) or (alternative == "less" and r > 0):
+            return _bf_pearson_opposite_tail(abs(r), n, kappa)
         import mpmath
 
         mp_k = mpmath.mpf(kappa)
