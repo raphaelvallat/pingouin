@@ -156,8 +156,6 @@ def _bf_pearson_opposite_tail(r_abs, n, kappa):
     if u_max <= 1.0:
 
         def integrand_rho(rho):
-            if rho >= 1.0:
-                return 0.0
             r_rho = r_abs * rho
             lp = log_pref + exp_rho2 * log1p(-rho * rho) - a * log1p(r_rho)
             hz = float(hyp2f1(0.5, 0.5, n - 0.5, 0.5 * (1.0 - r_rho)))
@@ -169,13 +167,9 @@ def _bf_pearson_opposite_tail(r_abs, n, kappa):
     log_jac = log_pref - log(a * r_abs)
 
     def integrand_t(t):
-        if t <= 0.0:
-            return 0.0
         neg_log_t_over_a = -log(t) / a
         r_rho = expm1(neg_log_t_over_a)
         rho = r_rho / r_abs
-        if rho >= 1.0:
-            return 0.0
         lp = log_jac + neg_log_t_over_a + exp_rho2 * log1p(-rho * rho)
         hz = float(hyp2f1(0.5, 0.5, n - 0.5, 0.5 * (1.0 - r_rho)))
         return exp(lp) * (hz / h0)
