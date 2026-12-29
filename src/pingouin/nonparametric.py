@@ -992,10 +992,7 @@ def harrelldavis(x, quantile=0.5, axis=-1):
         m1 = (n + 1) * q
         m2 = (n + 1) * (1 - q)
         w = scipy.stats.beta.cdf((vec + 1) / n, m1, m2) - scipy.stats.beta.cdf((vec) / n, m1, m2)
-        # Reshape the weights so they broadcast along `axis` only. Using
-        # w[..., None] here assumed a 2D input: for a 1D input with axis=0
-        # it broadcast to an (n, n) matrix whose column sums are the sorted
-        # input itself (the weights sum to 1), not the quantile estimate.
+        # Reshape the weights so they broadcast along `axis` only.
         w_shape = [1] * x.ndim
         w_shape[axis] = n
         y.append((w.reshape(w_shape) * x).sum(axis))
