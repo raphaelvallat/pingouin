@@ -206,9 +206,9 @@ def intraclass_corr(data=None, targets=None, raters=None, ratings=None, nan_poli
 
         * ``'Type'``: ICC variant (e.g., ``ICC(1,1)``, ``ICC(A,1)``, ``ICC(C,1)``).
         * ``'ICC'``: the intraclass correlation coefficient.
-        * ``'F'``, ``'pval'``: F-test results for detecting systematic differences (bias) between
-          raters. A significant p-value suggests that rater means differ, indicating non-negligible
-          bias.
+        * ``'F'``, ``'pval'``: F-test of the null hypothesis that the ICC is zero, i.e. that there
+          are no differences between targets. This is not a test of the differences (bias) between
+          raters, see Notes.
         * ``'df1'``, ``'df2'``: degrees of freedom for the F-test.
         * ``'CI95'``: 95% confidence interval for the ICC.
 
@@ -249,8 +249,12 @@ def intraclass_corr(data=None, targets=None, raters=None, ratings=None, nan_poli
     approximately equal, systematic bias between raters is likely negligible.
     When ICC(C,1) is notably larger than ICC(A,1), non-negligible bias is
     likely present. In that case, ICC(1,1) is invalid and should not be
-    reported. The F statistic and p-value in the output provide a formal test
-    of whether rater means differ significantly.
+    reported. The F statistic and p-value in the output do not test for bias:
+    they compare the targets, not the raters. For ICC(1,1) and ICC(1,k), bias
+    also inflates the error term, which makes this test less sensitive. For a
+    formal test of whether rater means differ significantly, use
+    :py:func:`pingouin.rm_anova` with ``dv=ratings``, ``within=raters`` and
+    ``subject=targets``.
 
     *2. Agreement vs. consistency:*
 
