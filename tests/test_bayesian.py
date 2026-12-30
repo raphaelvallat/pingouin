@@ -84,9 +84,20 @@ def test_bayesfactor_pearson():
     assert bfp(0.6, 10, method="wetzels") == appr(1.278)
 
     # Regression test for https://github.com/raphaelvallat/pingouin/issues/427
-    # When r is strongly negative, BF_greater must be near 0 (not spuriously large).
-    # Previously, catastrophic float64 cancellation caused BF_greater ~ 976 here.
-    assert bfp(-0.856, 64, alternative="greater") == appr(0.0)
+    # and https://github.com/raphaelvallat/pingouin/issues/588.
+    # Previously, catastrophic cancellation produced BF_greater ~ 976 (float64)
+    # and -108 clamped to 0.0 (mpmath 15 digits). R direct integration reference: 0.01857124158.
+    assert bfp(-0.856, 64, alternative="greater") == approx(0.01857124158, rel=1e-6)
+    assert bfp(-0.8, 100, alternative="greater") == approx(0.01261536631, rel=1e-6)
+    assert bfp(-0.61, 200, alternative="greater") == approx(0.008189458019, rel=1e-6)
+    assert bfp(-0.8, 500, alternative="greater") == approx(0.00250467342653517, rel=1e-6)
+    # Almost all mass is near rho = 0; naive quadrature misses the peak.
+    assert bfp(-0.8, 50_000, alternative="greater") == approx(2.50004687360534e-5, rel=1e-6)
+    assert bfp(0.8, 50_000, alternative="less") == approx(2.50004687360534e-5, rel=1e-6)
+    # Small u_max <= 1.0 branch (direct integration in rho)
+    assert bfp(-0.1, 10, alternative="greater") == approx(0.320467700497559, rel=1e-6)
+    # Non-default kappa != 1 (prefactor and exponent both depend on kappa)
+    assert bfp(-0.8, 500, alternative="greater", kappa=0.5) == approx(0.00375696316264729, rel=1e-6)
     assert bfp(-0.856, 64, alternative="less") == appr(
         2 * bfp(-0.856, 64, alternative="two-sided"), rel=True
     )
