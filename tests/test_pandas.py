@@ -152,6 +152,22 @@ def test_pandas(df, df_aov3, df_anc, df_corr, data):
     )
 
 
+@pytest.mark.parametrize("sparse", [False, True])
+def test_pcorr_boolean(sparse):
+    """Boolean columns are 0/1 covariates, as in ppcor::pcor (see tests/R/test_correlation.R)."""
+    data = pg.read_dataset("penguins")[["species", "bill_length_mm", "bill_depth_mm"]].dropna()
+    data = data.join(pd.get_dummies(data["species"], drop_first=True, sparse=sparse))
+    corrs = data.pcorr()
+    np.testing.assert_allclose(corrs.iloc[0], [1, 0.5278776224, 0.8268043623, 0.8184482832])
+    # Constant columns are NaN and do not affect the others. Here, Gentoo once its rows are excluded
+    # (in second position, pinv returns rounding errors for it), and 0.1 (its std is 1e-17, not 0).
+    cols = ["bill_length_mm", "Gentoo", "bill_depth_mm", "Chinstrap"]
+    data = data.loc[data["species"] != "Gentoo", cols].assign(constant=0.1)
+    with pytest.warns(UserWarning, match="rank-deficient"):
+        corrs = data.pcorr()
+    np.testing.assert_allclose(corrs.iloc[0], [1, np.nan, 0.4767384244, 0.8766031607, np.nan])
+
+
 def test_registered_methods(df):
     """Test that the data-first functions are registered as DataFrame methods."""
     methods = [
