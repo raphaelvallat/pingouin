@@ -96,6 +96,8 @@ def test_bayesfactor_pearson():
     assert bfp(0.8, 50_000, alternative="less") == approx(2.50004687360534e-5, rel=1e-6)
     # Small u_max <= 1.0 branch (direct integration in rho)
     assert bfp(-0.1, 10, alternative="greater") == approx(0.320467700497559, rel=1e-6)
+    # Non-default kappa != 1 (prefactor and exponent both depend on kappa)
+    assert bfp(-0.8, 500, alternative="greater", kappa=0.5) == approx(0.00375696316264729, rel=1e-6)
     assert bfp(-0.856, 64, alternative="less") == appr(
         2 * bfp(-0.856, 64, alternative="two-sided"), rel=True
     )
