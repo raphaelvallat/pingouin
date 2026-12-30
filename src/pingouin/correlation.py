@@ -976,6 +976,10 @@ def pcorr(self):
     `ppcor <https://cran.r-project.org/web/packages/ppcor/index.html>`_
     R package.
 
+    Only numeric and boolean columns are used, with booleans converted to 0/1. Constant
+    (zero-variance) columns are kept in the output. Their off-diagonal values are ``NaN`` and
+    their diagonal value is 1.
+
     Note that this function only returns the raw Pearson correlation
     coefficient. If you want to calculate the test statistic and p-values, or
     use more robust estimates of the correlation coefficient, please refer to
@@ -1006,8 +1010,9 @@ def pcorr(self):
     """
     # Standardize before computing covariance for numerical stability when variables
     # differ greatly in magnitude. Partial correlation is scale-invariant. See #411, #509.
-    _num = self.select_dtypes("number")
-    V = ((_num - _num.mean()) / _num.std()).cov()
+    # Booleans are converted to 0/1. Timedelta columns cannot be converted, and are left unchanged.
+    _num = self.select_dtypes(["number", "bool"]).astype(float, errors="ignore")
+    V = ((_num - _num.mean()) / _num.std().replace(0, 1)).cov()
     if np.linalg.matrix_rank(V) < V.shape[0]:
         warnings.warn(
             "The covariance matrix is rank-deficient, likely due to multicollinearity. "
@@ -1016,7 +1021,9 @@ def pcorr(self):
             stacklevel=2,
         )
     Vi = np.linalg.pinv(V, hermitian=True)  # Inverse covariance matrix
-    D = np.diag(np.sqrt(1 / np.diag(Vi)))
+    # The diagonal of V is 1, or 0 for constant columns, whose partial correlations are undefined
+    Vi_diag = np.where(np.isclose(np.diag(V), 0), np.nan, np.diag(Vi))
+    D = np.diag(np.sqrt(1 / Vi_diag))
     pcor = -1 * (D @ Vi @ D)  # Partial correlation matrix
     np.clip(pcor, -1, 1, out=pcor)  # Guard against floating-point drift
     pcor[np.diag_indices_from(pcor)] = 1

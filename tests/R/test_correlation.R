@@ -1,5 +1,6 @@
 # Reference values for tests/test_correlation.py, computed with the R packages correlation
-# (test_corr) and ppcor (test_partial_corr). This script is not run by the test suite.
+# (test_corr) and ppcor (test_partial_corr), and for tests/test_pandas.py (ppcor,
+# test_pcorr_boolean). This script is not run by the test suite.
 # Run it from this directory: `cd tests/R && Rscript test_correlation.R`.
 # See README.md.
 
@@ -37,6 +38,15 @@ pcor.test(x=df$x, y=df$y, z=df[, c("cv1")])
 pcor.test(x=df$x, y=df$y, z=df[, c("cv1", "cv2")])
 pcor.test(x=df$x, y=df$y, z=df[, c("cv1", "cv2", "cv3")])
 pcor.test(x=df$x, y=df$y, z=df[, c("cv1", "cv2", "cv3")], method="spearman")
+
+# Partial correlation matrix with logical columns (test_pcorr_boolean)
+penguins <- read.csv("../../src/pingouin/datasets/penguins.csv")
+penguins <- penguins[!is.na(penguins$bill_length_mm), ]
+penguins$Chinstrap <- penguins$species == "Chinstrap"
+penguins$Gentoo <- penguins$species == "Gentoo"
+cols <- c("bill_length_mm", "bill_depth_mm", "Chinstrap", "Gentoo")
+print(pcor(penguins[, cols])$estimate, digits=10)
+print(pcor(penguins[penguins$species != "Gentoo", cols])$estimate, digits=10)  # Gentoo: NaN
 
 # Semi partial correlation
 # z is removed from the y variable (e.g. y_covar in Pingouin)
