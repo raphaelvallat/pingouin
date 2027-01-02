@@ -145,7 +145,7 @@ def madmedianrule(a):
     if a.ndim != 1:
         raise ValueError("Only 1D array / list are supported for this function.")
     k = np.sqrt(scipy.stats.chi2.ppf(0.975, 1))
-    return (np.fabs(a - np.median(a)) / mad(a)) > k
+    return (np.fabs(a - np.nanmedian(a)) / mad(a)) > k
 
 
 def mwu(x, y, alternative="two-sided", **kwargs):
